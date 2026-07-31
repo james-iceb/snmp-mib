@@ -19,8 +19,8 @@ use crate::types::{Identifier, OidExpr};
 use nom::{
     branch::alt,
     multi::many0,
-    sequence::{delimited, preceded, tuple},
-    IResult,
+    sequence::{delimited, preceded},
+    IResult, Parser as _,
 };
 use smallvec::SmallVec;
 
@@ -111,14 +111,14 @@ pub(crate) fn parse_module(data: &str) -> IResult<&str, ParsedModule> {
         decls::trap_type,
     )));
 
-    let module_begin = tuple((kw("DEFINITIONS"), sym("::="), kw("BEGIN")));
+    let module_begin = (kw("DEFINITIONS"), sym("::="), kw("BEGIN"));
     let module_end = kw("END");
-    let mut module = tuple((
+    let mut module = (
         preceded(many0(ws_or_comment), identifier),
         delimited(module_begin, module_decls, module_end),
-    ));
+    );
 
-    let (rem, res) = module(data.trim())?;
+    let (rem, res) = module.parse(data.trim())?;
     let ret = ParsedModule(res.0.to_string(), res.1);
     Ok((rem, ret))
 }

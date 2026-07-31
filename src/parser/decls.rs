@@ -10,8 +10,8 @@ use nom::{
     character::complete::not_line_ending,
     combinator::{map, not, opt, value},
     multi::{many0, many1, many_till, separated_list1},
-    sequence::{delimited, pair, preceded, separated_pair, terminated, tuple},
-    IResult,
+    sequence::{delimited, pair, preceded, separated_pair, terminated},
+    IResult, Parser as _,
 };
 
 /// Parse an OID expression.
@@ -41,7 +41,8 @@ fn oid_expr(input: &str) -> IResult<&str, RawOidExpr> {
             parent: name.unwrap_or("").to_string(),
             fragment: frag.into(),
         },
-    )(input)
+    )
+    .parse(input)
 }
 
 /// Parse a `STATUS` stanza in an SMI macro.
@@ -55,17 +56,18 @@ fn macro_status(input: &str) -> IResult<&str, &str> {
             tag("deprecated"),
             tag("obsolete"),
         ))),
-    )(input)
+    )
+    .parse(input)
 }
 
 /// Parse a `DESCRIPTION` stanza in an SMI macro.
 fn macro_description(input: &str) -> IResult<&str, &str> {
-    preceded(kw("DESCRIPTION"), quoted_string)(input)
+    preceded(kw("DESCRIPTION"), quoted_string).parse(input)
 }
 
 /// Parse a `REFERENCE` stanza in an SMI macro.
 fn macro_reference(input: &str) -> IResult<&str, Option<&str>> {
-    opt(preceded(kw("REFERENCE"), quoted_string))(input)
+    opt(preceded(kw("REFERENCE"), quoted_string)).parse(input)
 }
 
 /// Parse a `DEFVAL` stanza in an SMI macro.
@@ -75,7 +77,7 @@ fn macro_defval(input: &str) -> IResult<&str, &str> {
         value("", pair(sym("{"), sym("}"))),
         is_not("}"),
     ));
-    preceded(kw("DEFVAL"), delimited(sym("{"), defval_val, sym("}")))(input)
+    preceded(kw("DEFVAL"), delimited(sym("{"), defval_val, sym("}"))).parse(input)
 }
 
 /// Parse an access specifier.
@@ -91,7 +93,8 @@ fn access_specifier(input: &str) -> IResult<&str, &str> {
         tag("read-create"),
         tag("read-only"),
         tag("read-write"),
-    )))(input)
+    )))
+    .parse(input)
 }
 
 /// Parse an `IMPORTS` stanza.
@@ -123,7 +126,8 @@ pub(crate) fn imports(input: &str) -> IResult<&str, ModuleDecl> {
                 .collect::<HashMap<_, _>>();
             ModuleDecl::Imports(imported_names)
         },
-    )(input)
+    )
+    .parse(input)
 }
 
 /// Parse and discard an `EXPORTS` stanza.
@@ -137,15 +141,16 @@ pub(crate) fn exports(input: &str) -> IResult<&str, ModuleDecl> {
             separated_list1(sym(","), identifier),
             sym(";"),
         ),
-    )(input)
+    )
+    .parse(input)
 }
 
 /// Parse a `MODULE-IDENTITY` macro.
 pub(crate) fn module_identity(input: &str) -> IResult<&str, ModuleDecl> {
-    let revision = tuple((kw("REVISION"), quoted_string, macro_description));
+    let revision = (kw("REVISION"), quoted_string, macro_description);
 
     map(
-        tuple((
+        (
             identifier,
             kw("MODULE-IDENTITY"),
             preceded(kw("LAST-UPDATED"), quoted_string),
@@ -155,15 +160,16 @@ pub(crate) fn module_identity(input: &str) -> IResult<&str, ModuleDecl> {
             many0(revision),
             sym("::="),
             oid_expr,
-        )),
+        ),
         |t| ModuleDecl::ModuleIdentity(t.0.to_string(), t.8),
-    )(input)
+    )
+    .parse(input)
 }
 
 /// Parse a `TEXTUAL-CONVENTION` macro.
 pub(crate) fn textual_convention(input: &str) -> IResult<&str, ModuleDecl> {
     map(
-        tuple((
+        (
             identifier,
             sym("::="),
             kw("TEXTUAL-CONVENTION"),
@@ -172,36 +178,39 @@ pub(crate) fn textual_convention(input: &str) -> IResult<&str, ModuleDecl> {
             macro_description,
             macro_reference,
             preceded(kw("SYNTAX"), asn_type),
-        )),
+        ),
         |t| ModuleDecl::TextualConvention(t.0.to_string(), t.7),
-    )(input)
+    )
+    .parse(input)
 }
 
 /// Parse a plain OID definition (one defined in ASN.1 without an SMI macro).
 pub(crate) fn plain_oid_def(input: &str) -> IResult<&str, ModuleDecl> {
     map(
-        tuple((
+        (
             identifier,
             kw("OBJECT"),
             kw("IDENTIFIER"),
             sym("::="),
             oid_expr,
-        )),
+        ),
         |t| ModuleDecl::PlainOidDef(t.0.to_string(), t.4),
-    )(input)
+    )
+    .parse(input)
 }
 
 /// Parse a plain type definition (one defined in ASN.1 without an SMI macro).
 pub(crate) fn plain_type_def(input: &str) -> IResult<&str, ModuleDecl> {
-    map(tuple((identifier, sym("::="), asn_type)), |t| {
+    map((identifier, sym("::="), asn_type), |t| {
         ModuleDecl::PlainTypeDef(t.0.to_string(), t.2)
-    })(input)
+    })
+    .parse(input)
 }
 
 /// Parse an `OBJECT-IDENTITY` macro.
 pub(crate) fn object_identity(input: &str) -> IResult<&str, ModuleDecl> {
     map(
-        tuple((
+        (
             identifier,
             kw("OBJECT-IDENTITY"),
             macro_status,
@@ -209,9 +218,10 @@ pub(crate) fn object_identity(input: &str) -> IResult<&str, ModuleDecl> {
             macro_reference,
             sym("::="),
             oid_expr,
-        )),
+        ),
         |t| ModuleDecl::ObjectIdentity(t.0.to_string(), t.6),
-    )(input)
+    )
+    .parse(input)
 }
 
 /// Parse an `OBJECT-TYPE` macro.
@@ -238,7 +248,7 @@ pub(crate) fn object_type(input: &str) -> IResult<&str, ModuleDecl> {
         |id| TableIndexing::Augments(id.to_string()),
     );
     map(
-        tuple((
+        (
             identifier,
             kw("OBJECT-TYPE"),
             preceded(kw("SYNTAX"), asn_type),
@@ -254,7 +264,7 @@ pub(crate) fn object_type(input: &str) -> IResult<&str, ModuleDecl> {
             opt(macro_defval),
             sym("::="),
             oid_expr,
-        )),
+        ),
         |t| {
             ModuleDecl::ObjectType(
                 t.0.to_string(),
@@ -266,14 +276,15 @@ pub(crate) fn object_type(input: &str) -> IResult<&str, ModuleDecl> {
                 },
             )
         },
-    )(input)
+    )
+    .parse(input)
 }
 
 /// Parse a `NOTIFICATION-TYPE` macro.
 pub(crate) fn notification_type(input: &str) -> IResult<&str, ModuleDecl> {
     let objects = separated_list1(sym(","), identifier);
     map(
-        tuple((
+        (
             identifier,
             kw("NOTIFICATION-TYPE"),
             opt(preceded(
@@ -285,7 +296,7 @@ pub(crate) fn notification_type(input: &str) -> IResult<&str, ModuleDecl> {
             macro_reference,
             sym("::="),
             oid_expr,
-        )),
+        ),
         |t| {
             ModuleDecl::NotificationType(
                 t.0.to_string(),
@@ -296,7 +307,8 @@ pub(crate) fn notification_type(input: &str) -> IResult<&str, ModuleDecl> {
                     .collect(),
             )
         },
-    )(input)
+    )
+    .parse(input)
 }
 
 /// Parse a `MODULE-COMPLIANCE` macro.
@@ -310,16 +322,16 @@ pub(crate) fn module_compliance(input: &str) -> IResult<&str, ModuleDecl> {
         kw("OBJECT"),
         terminated(
             identifier,
-            tuple((
+            (
                 opt(preceded(kw("SYNTAX"), asn_type)),
                 opt(preceded(kw("WRITE-SYNTAX"), asn_type)),
                 opt(preceded(kw("MIN-ACCESS"), access_specifier)),
                 macro_description,
-            )),
+            ),
         ),
     );
     let compliances = many1(alt((compliance_group, compliance_object)));
-    let modules = many0(tuple((
+    let modules = many0((
         preceded(
             kw("MODULE"),
             opt(pair(
@@ -329,10 +341,10 @@ pub(crate) fn module_compliance(input: &str) -> IResult<&str, ModuleDecl> {
         ),
         opt(mandatory_groups),
         opt(compliances),
-    )));
+    ));
 
     map(
-        tuple((
+        (
             identifier,
             kw("MODULE-COMPLIANCE"),
             macro_status,
@@ -341,9 +353,10 @@ pub(crate) fn module_compliance(input: &str) -> IResult<&str, ModuleDecl> {
             modules,
             sym("::="),
             oid_expr,
-        )),
+        ),
         |t| ModuleDecl::ModuleCompliance(t.0.to_string(), t.7),
-    )(input)
+    )
+    .parse(input)
 }
 
 /// Parse an `OBJECT-GROUP` macro.
@@ -353,7 +366,7 @@ pub(crate) fn object_group(input: &str) -> IResult<&str, ModuleDecl> {
         delimited(sym("{"), separated_list1(sym(","), identifier), sym("}")),
     );
     map(
-        tuple((
+        (
             identifier,
             kw("OBJECT-GROUP"),
             objects,
@@ -362,7 +375,7 @@ pub(crate) fn object_group(input: &str) -> IResult<&str, ModuleDecl> {
             macro_reference,
             sym("::="),
             oid_expr,
-        )),
+        ),
         |t| {
             ModuleDecl::ObjectGroup(
                 t.0.to_string(),
@@ -370,7 +383,8 @@ pub(crate) fn object_group(input: &str) -> IResult<&str, ModuleDecl> {
                 t.2.into_iter().map(|s| s.to_string()).collect(),
             )
         },
-    )(input)
+    )
+    .parse(input)
 }
 
 /// Parse a `NOTIFICATION-GROUP` macro.
@@ -380,7 +394,7 @@ pub(crate) fn notification_group(input: &str) -> IResult<&str, ModuleDecl> {
         delimited(sym("{"), separated_list1(sym(","), identifier), sym("}")),
     );
     map(
-        tuple((
+        (
             identifier,
             kw("NOTIFICATION-GROUP"),
             notifications,
@@ -389,7 +403,7 @@ pub(crate) fn notification_group(input: &str) -> IResult<&str, ModuleDecl> {
             macro_reference,
             sym("::="),
             oid_expr,
-        )),
+        ),
         |t| {
             ModuleDecl::NotificationGroup(
                 t.0.to_string(),
@@ -397,7 +411,8 @@ pub(crate) fn notification_group(input: &str) -> IResult<&str, ModuleDecl> {
                 t.2.into_iter().map(|s| s.to_string()).collect(),
             )
         },
-    )(input)
+    )
+    .parse(input)
 }
 
 /// Parse a macro definition.
@@ -406,21 +421,22 @@ pub(crate) fn notification_group(input: &str) -> IResult<&str, ModuleDecl> {
 /// hard-coded in this parser.
 pub(crate) fn macro_def(input: &str) -> IResult<&str, ModuleDecl> {
     map(
-        tuple((
+        (
             identifier,
             kw("MACRO"),
             sym("::="),
             kw("BEGIN"),
             many_till(tok(not_line_ending), kw("END")),
-        )),
+        ),
         |t| ModuleDecl::MacroDef(t.0.to_string()),
-    )(input)
+    )
+    .parse(input)
 }
 
 /// Parse an `AGENT-CAPABILITIES` macro.
 pub(crate) fn agent_capabilities(input: &str) -> IResult<&str, ModuleDecl> {
     let identifier_list = || separated_list1(sym(","), identifier);
-    let variation = tuple((
+    let variation = (
         preceded(kw("VARIATION"), identifier),
         opt(preceded(kw("SYNTAX"), asn_type)),
         opt(preceded(kw("WRITE-SYNTAX"), asn_type)),
@@ -431,17 +447,17 @@ pub(crate) fn agent_capabilities(input: &str) -> IResult<&str, ModuleDecl> {
         )),
         opt(macro_defval),
         macro_description,
-    ));
-    let module = tuple((
+    );
+    let module = (
         preceded(kw("SUPPORTS"), identifier),
         preceded(
             kw("INCLUDES"),
             delimited(sym("{"), identifier_list(), sym("}")),
         ),
         many0(variation),
-    ));
+    );
     map(
-        tuple((
+        (
             identifier,
             kw("AGENT-CAPABILITIES"),
             preceded(kw("PRODUCT-RELEASE"), quoted_string),
@@ -451,16 +467,17 @@ pub(crate) fn agent_capabilities(input: &str) -> IResult<&str, ModuleDecl> {
             many0(module),
             sym("::="),
             oid_expr,
-        )),
+        ),
         |t| ModuleDecl::AgentCapabilities(t.0.to_string(), t.8),
-    )(input)
+    )
+    .parse(input)
 }
 
 /// Parse a `TRAP-TYPE` macro.
 pub(crate) fn trap_type(input: &str) -> IResult<&str, ModuleDecl> {
     let identifier_list = || separated_list1(sym(","), identifier);
     map(
-        tuple((
+        (
             identifier,
             kw("TRAP-TYPE"),
             preceded(kw("ENTERPRISE"), identifier),
@@ -472,9 +489,10 @@ pub(crate) fn trap_type(input: &str) -> IResult<&str, ModuleDecl> {
             macro_reference,
             sym("::="),
             unsigned::<u32>,
-        )),
+        ),
         |_| ModuleDecl::Irrelevant,
-    )(input)
+    )
+    .parse(input)
 }
 
 #[cfg(test)]

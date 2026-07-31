@@ -10,8 +10,8 @@ use nom::{
     branch::alt,
     combinator::{map, opt, value},
     multi::separated_list1,
-    sequence::{delimited, pair, preceded, separated_pair, terminated, tuple},
-    IResult,
+    sequence::{delimited, pair, preceded, separated_pair, terminated},
+    IResult, Parser as _,
 };
 use num::{bigint::ToBigInt, integer::Integer, BigInt, Num};
 
@@ -496,14 +496,14 @@ impl TypeTag {
 //////////////////////////////////////////////////////////////////////////////////////////
 
 pub(crate) fn asn_type(input: &str) -> IResult<&str, Type<String>> {
-    asn_type_common(&builtin_type)(input)
+    asn_type_common(&builtin_type).parse(input)
 }
 
 /// Workaround for a compiler hang which occurs if asn_type is used inside a production that is
 /// called from asn_type. This calls builtin_type_nonrec instead of builtin_type but is otherwise
 /// identical.
 fn asn_type_nonrec(input: &str) -> IResult<&str, Type<String>> {
-    asn_type_common(&builtin_type_nonrec)(input)
+    asn_type_common(&builtin_type_nonrec).parse(input)
 }
 
 fn asn_type_common<'a>(
@@ -511,7 +511,7 @@ fn asn_type_common<'a>(
 ) -> impl 'a + Fn(&str) -> IResult<&str, Type<String>> {
     move |input| {
         map(
-            tuple((
+            (
                 opt(type_tag),
                 alt((
                     map(builtin_type, PlainType::Builtin),
@@ -520,9 +520,10 @@ fn asn_type_common<'a>(
                     }),
                 )),
                 opt(constraint),
-            )),
+            ),
             |(tag, ty, cstr)| Type::new(ty, cstr, tag),
-        )(input)
+        )
+        .parse(input)
     }
 }
 
@@ -532,7 +533,8 @@ fn builtin_type(input: &str) -> IResult<&str, BuiltinType<String>> {
         builtin_type_sequence,
         builtin_type_sequence_of,
         builtin_type_choice,
-    ))(input)
+    ))
+    .parse(input)
 }
 
 /// Workaround for a compiler hang which occurs if asn_type is used inside a production that is
@@ -548,13 +550,15 @@ fn builtin_type_nonrec(input: &str) -> IResult<&str, BuiltinType<String>> {
         ),
         value(BuiltinType::Null, kw("NULL")),
         builtin_type_integer,
-    ))(input)
+    ))
+    .parse(input)
 }
 
 fn builtin_type_integer(input: &str) -> IResult<&str, BuiltinType<String>> {
     map(preceded(kw("INTEGER"), opt(named_number_list)), |nnl| {
         BuiltinType::Integer(nnl)
-    })(input)
+    })
+    .parse(input)
 }
 
 fn named_number_list<T>(input: &str) -> IResult<&str, HashMap<String, T>>
@@ -569,14 +573,16 @@ where
             sym("}"),
         ),
         |nnl| nnl.into_iter().map(|(k, v)| (k.to_string(), v)).collect(),
-    )(input)
+    )
+    .parse(input)
 }
 
 fn builtin_type_sequence_of(input: &str) -> IResult<&str, BuiltinType<String>> {
     map(
         preceded(pair(kw("SEQUENCE"), kw("OF")), asn_type_nonrec),
         |t| BuiltinType::SequenceOf(Box::new(t)),
-    )(input)
+    )
+    .parse(input)
 }
 
 fn named_type_list_nonrec(input: &str) -> IResult<&str, Vec<(String, Type<String>)>> {
@@ -590,7 +596,8 @@ fn named_type_list_nonrec(input: &str) -> IResult<&str, Vec<(String, Type<String
                 .map(|(name, ty)| (name.to_string(), ty.clone()))
                 .collect()
         },
-    )(input)
+    )
+    .parse(input)
 }
 
 /// Extensions, exceptions, optional fields, default values, and COMPONENTS OF are not supported.
@@ -601,7 +608,8 @@ fn builtin_type_sequence(input: &str) -> IResult<&str, BuiltinType<String>> {
             delimited(sym("{"), named_type_list_nonrec, sym("}")),
         ),
         BuiltinType::Sequence,
-    )(input)
+    )
+    .parse(input)
 }
 
 fn builtin_type_choice(input: &str) -> IResult<&str, BuiltinType<String>> {
@@ -611,7 +619,8 @@ fn builtin_type_choice(input: &str) -> IResult<&str, BuiltinType<String>> {
             delimited(sym("{"), named_type_list_nonrec, sym("}")),
         ),
         BuiltinType::Choice,
-    )(input)
+    )
+    .parse(input)
 }
 
 //////////////////////////////////////////////////////////////////////////////////////////
@@ -637,7 +646,8 @@ fn constraint(input: &str) -> IResult<&str, Constraint> {
             cs.into_iter()
                 .fold(Constraint::empty(), |acc, v| acc.union(v))
         },
-    )(input)
+    )
+    .parse(input)
 }
 
 fn value_constraint(input: &str) -> IResult<&str, Constraint> {
@@ -656,7 +666,8 @@ fn value_constraint(input: &str) -> IResult<&str, Constraint> {
                 .cloned()
                 .map(ToConstraintRange::to_constraint_range),
         )
-    })(input)
+    })
+    .parse(input)
 }
 
 //////////////////////////////////////////////////////////////////////////////////////////
@@ -681,7 +692,8 @@ fn type_tag(input: &str) -> IResult<&str, TypeTag> {
     map(
         pair(delimited(sym("["), pair(class, unsigned), sym("]")), kind),
         |((c, t), k)| TypeTag(k, c, t),
-    )(input)
+    )
+    .parse(input)
 }
 
 //////////////////////////////////////////////////////////////////////////////////////////

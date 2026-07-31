@@ -8,7 +8,7 @@ use nom::{
     combinator::{eof, map, map_opt, opt, peek, recognize, value},
     multi::{many0, many1},
     sequence::{delimited, pair, terminated},
-    IResult,
+    IResult, Parser,
 };
 use num::Num;
 
@@ -16,7 +16,7 @@ use num::Num;
 pub(crate) fn ws_or_comment(input: &str) -> IResult<&str, ()> {
     let white = || value((), multispace1);
     let comment = || value((), pair(tag("--"), not_line_ending));
-    value((), alt((comment(), white())))(input)
+    value((), alt((comment(), white()))).parse(input)
 }
 
 /// Wrap a non-punctuation parser to eat trailing whitespace.
@@ -29,9 +29,11 @@ pub(crate) fn ws_or_comment(input: &str) -> IResult<&str, ()> {
 /// amount of whitespace or comments (which it discards), or punctuation or EOF (which it does not
 /// consume) after the token. This prevents the problem of `ptok(tag("FOO"))` successfully matching
 /// `"FOObar"`, for example, when `FOO` is a keyword and `bar` is an identifier.
-pub(crate) fn tok<'a, F, O>(inner: F) -> impl FnMut(&'a str) -> IResult<&'a str, O>
+pub(crate) fn tok<'a, F, O>(
+    inner: F,
+) -> impl Parser<&'a str, Output = O, Error = nom::error::Error<&'a str>>
 where
-    F: FnMut(&'a str) -> IResult<&'a str, O>,
+    F: Parser<&'a str, Output = O, Error = nom::error::Error<&'a str>>,
 {
     let punc = value((), peek(one_of(".,;:()[]{}<>=|")));
     let end = value((), eof);
@@ -40,7 +42,7 @@ where
 }
 
 pub(crate) fn kw(word: &'static str) -> impl Fn(&str) -> IResult<&str, &str> {
-    move |input| tok(tag(word))(input)
+    move |input| tok(tag(word)).parse(input)
 }
 
 /// Wrap a punctuation parser to eat trailing whitespace.
@@ -51,9 +53,11 @@ pub(crate) fn kw(word: &'static str) -> impl Fn(&str) -> IResult<&str, &str> {
 ///
 /// This whitespace eater is used for punctuation instead of `tok` as it will accept zero-length
 /// whitespace or comments after the token.
-pub(crate) fn ptok<'a, F, O>(inner: F) -> impl FnMut(&'a str) -> IResult<&'a str, O>
+pub(crate) fn ptok<'a, F, O>(
+    inner: F,
+) -> impl Parser<&'a str, Output = O, Error = nom::error::Error<&'a str>>
 where
-    F: FnMut(&'a str) -> IResult<&'a str, O>,
+    F: Parser<&'a str, Output = O, Error = nom::error::Error<&'a str>>,
 {
     terminated(inner, many0(ws_or_comment))
 }
@@ -63,11 +67,12 @@ pub(crate) fn identifier(input: &str) -> IResult<&str, &str> {
     tok(recognize(pair(
         alpha1,
         many0(alt((alphanumeric1, tag("-")))),
-    )))(input)
+    )))
+    .parse(input)
 }
 
 pub(crate) fn sym(sym: &'static str) -> impl Fn(&str) -> IResult<&str, &str> {
-    move |input| ptok(tag(sym))(input)
+    move |input| ptok(tag(sym)).parse(input)
 }
 
 /// Parse a double-quoted string.
@@ -79,7 +84,8 @@ pub(crate) fn quoted_string(input: &str) -> IResult<&str, &str> {
         tag("\""),
         map(opt(is_not("\"")), |s| s.unwrap_or("")),
         tok(tag("\"")),
-    )(input)
+    )
+    .parse(input)
 }
 
 pub(crate) fn signed<T>(input: &str) -> IResult<&str, T>
@@ -87,7 +93,7 @@ where
     T: Num,
 {
     let dec = tok(recognize(pair(tag("-"), digit1)));
-    alt((map_opt(dec, |t| T::from_str_radix(t, 10).ok()), unsigned))(input)
+    alt((map_opt(dec, |t| T::from_str_radix(t, 10).ok()), unsigned)).parse(input)
 }
 
 pub(crate) fn unsigned<T>(input: &str) -> IResult<&str, T>
@@ -111,7 +117,7 @@ where
         ),
         |t| T::from_str_radix(&t.into_iter().collect::<String>(), 2).ok(),
     );
-    tok(alt((dec, hex, bin)))(input)
+    tok(alt((dec, hex, bin))).parse(input)
 }
 
 #[cfg(test)]

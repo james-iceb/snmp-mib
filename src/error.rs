@@ -73,6 +73,7 @@ mod load_file_error {
 }
 
 /// A failure to look up some object in the MIB.
+#[allow(clippy::large_enum_variant, reason = "does this need fixing?")]
 #[derive(Error, Debug, Clone)]
 pub enum LookupError {
     /// An identifier was referenced in an OID definition which was not defined in any other loaded
@@ -98,6 +99,7 @@ pub enum LookupError {
 }
 
 /// A failure to decode an index value from an OID fragment.
+#[allow(clippy::large_enum_variant, reason = "does this need fixing?")]
 #[derive(Error, Debug, Clone)]
 pub enum IndexDecodeError {
     /// An SMI table is malformed due to a column mentioned in its `INDEX` (or the `INDEX` of the

@@ -350,9 +350,9 @@ impl Linker {
             PI::Builtin(ty @ BI::Sequence(_))
             | PI::Builtin(ty @ BI::Boolean)
             | PI::Builtin(ty @ BI::Choice(_))
-            | PI::Builtin(ty @ BI::Null) => {
-                Err(InterpretationError::UninterpretableType { declared_type: ty.clone() })
-            }
+            | PI::Builtin(ty @ BI::Null) => Err(InterpretationError::UninterpretableType {
+                declared_type: ty.clone(),
+            }),
         }
     }
 

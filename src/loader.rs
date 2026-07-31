@@ -9,6 +9,7 @@ use crate::parser::{parse_module, ModuleDecl, ParsedModule};
 use crate::types::{Identifier, OidExpr};
 
 /// A `ModuleDecl` from the parser, but with all identifiers fully qualified from imports.
+#[allow(unused)]
 #[derive(Clone, Debug)]
 pub(crate) enum QualifiedDecl {
     AgentCapabilities(Identifier, OidExpr),
@@ -183,6 +184,12 @@ impl QualifiedDecl {
 /// compiled into a MIB by resolving all identifiers to fully-qualified ones based on `IMPORTS`.
 #[derive(Clone, Debug)]
 pub struct Loader(pub(crate) Vec<QualifiedDecl>);
+
+impl Default for Loader {
+    fn default() -> Self {
+        Self::new()
+    }
+}
 
 impl Loader {
     /// Create a new `Loader` with no modules loaded.

@@ -73,12 +73,14 @@ impl MIB {
     /// parent will be whichever identifier known to this MIB matches the largest prefix of the
     /// given `OidExpr`. The fragment will contain any suffix for which the MIB does not define a
     /// name.
+    #[allow(clippy::result_large_err, reason = "does this need fixing?")]
     pub fn lookup_best_oidexpr(&self, expr: impl IntoOidExpr) -> Result<OidExpr, LookupError> {
         let num_oid = self.lookup_numeric_oid(expr)?;
         self.lookup_best_oidexpr_internal(&num_oid)
             .map(|(_, oidexpr)| oidexpr)
     }
 
+    #[allow(clippy::result_large_err, reason = "does this need fixing?")]
     fn lookup_best_oidexpr_internal(
         &self,
         num_oid: &NumericOid,
@@ -103,6 +105,7 @@ impl MIB {
     ///
     /// While any named identifiers in the OID expression must be known to this MIB, the exact
     /// object referred to by some or all of a numeric suffix need not be.
+    #[allow(clippy::result_large_err, reason = "does this need fixing?")]
     pub fn lookup_numeric_oid(&self, expr: impl IntoOidExpr) -> Result<NumericOid, LookupError> {
         let expr = expr.into_oid_expr();
         let oid = self
@@ -120,6 +123,7 @@ impl MIB {
     /// Look up a descriptor for an object identified by (anything convertible to) an [`OidExpr`].
     ///
     /// See [`ObjectDescriptor`] for details.
+    #[allow(clippy::result_large_err, reason = "does this need fixing?")]
     pub fn describe_object(&self, expr: impl IntoOidExpr) -> Result<ObjectDescriptor, LookupError> {
         use SMIInterpretation as SI;
 
@@ -163,6 +167,7 @@ impl MIB {
         })
     }
 
+    #[allow(clippy::result_large_err, reason = "does this need fixing?")]
     fn decode_table_cell_indices(
         &self,
         mut fragment: impl Iterator<Item = u32>,

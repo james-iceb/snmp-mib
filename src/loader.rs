@@ -235,7 +235,7 @@ impl Loader {
             let imports = &imports;
             let this_module = &this_module;
             move |name: String| {
-                let module_name = if name == "" || name == "iso" {
+                let module_name = if name.is_empty() || name == "iso" {
                     ""
                 } else {
                     imports.get(&name).unwrap_or(this_module)

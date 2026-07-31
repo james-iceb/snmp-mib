@@ -26,6 +26,6 @@ pub trait Indexable {
     /// Indexing by integer is used for column OIDs that have integer indexes in their parent
     /// table.
     fn index_by_integer(&self, fragment: u32) -> Self::Output {
-        self.index_by_fragment(&[fragment])
+        self.index_by_fragment([fragment])
     }
 }

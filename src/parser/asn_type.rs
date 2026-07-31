@@ -514,7 +514,7 @@ fn asn_type_common<'a>(
             tuple((
                 opt(type_tag),
                 alt((
-                    map(builtin_type, |t| PlainType::Builtin(t)),
+                    map(builtin_type, PlainType::Builtin),
                     map(pair(identifier, opt(named_number_list)), |t| {
                         PlainType::Referenced(t.0.to_string(), t.1)
                     }),
@@ -600,7 +600,7 @@ fn builtin_type_sequence(input: &str) -> IResult<&str, BuiltinType<String>> {
             kw("SEQUENCE"),
             delimited(sym("{"), named_type_list_nonrec, sym("}")),
         ),
-        |ntl| BuiltinType::Sequence(ntl),
+        BuiltinType::Sequence,
     )(input)
 }
 
@@ -610,7 +610,7 @@ fn builtin_type_choice(input: &str) -> IResult<&str, BuiltinType<String>> {
             kw("CHOICE"),
             delimited(sym("{"), named_type_list_nonrec, sym("}")),
         ),
-        |ntl| BuiltinType::Choice(ntl),
+        BuiltinType::Choice,
     )(input)
 }
 
@@ -649,7 +649,7 @@ fn value_constraint(input: &str) -> IResult<&str, Constraint> {
         (None, Some(u)) => ConstraintRange::LessEq(u),
         (None, None) => ConstraintRange::Full,
     });
-    let union_member = alt((range, map(signed, |v| ConstraintRange::Point(v))));
+    let union_member = alt((range, map(signed, ConstraintRange::Point)));
     map(separated_list1(sym("|"), union_member), |ums| {
         Constraint::values(
             ums.iter()

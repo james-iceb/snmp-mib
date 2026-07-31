@@ -130,7 +130,7 @@ impl IntoOidExpr for OidExpr {
     }
 }
 
-impl<'a> IntoOidExpr for &'a OidExpr {
+impl IntoOidExpr for &OidExpr {
     fn into_oid_expr(self) -> OidExpr {
         self.clone()
     }

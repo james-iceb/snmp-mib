@@ -108,7 +108,7 @@ pub(crate) fn imports(input: &str) -> IResult<&str, ModuleDecl> {
         |(names, source_module)| {
             names
                 .into_iter()
-                .map(|name| (name, source_module.clone()))
+                .map(|name| (name, source_module))
                 .collect::<Vec<_>>()
         },
     );

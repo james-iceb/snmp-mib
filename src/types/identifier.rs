@@ -42,7 +42,7 @@ impl Identifier {
     /// assert_eq!(not_root.is_root(), false);
     /// ```
     pub fn is_root(&self) -> bool {
-        self.0 == "" && self.1 == ""
+        self.0.is_empty() && self.1.is_empty()
     }
 
     /// Return the module name portion of the identifier.
@@ -108,7 +108,7 @@ impl IntoOidExpr for Identifier {
     }
 }
 
-impl<'a> IntoOidExpr for &'a Identifier {
+impl IntoOidExpr for &Identifier {
     fn into_oid_expr(self) -> OidExpr {
         OidExpr::new(self.clone(), None::<u32>)
     }

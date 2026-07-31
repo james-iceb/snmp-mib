@@ -51,7 +51,7 @@ impl Linker {
         }
     }
 
-    pub(crate) fn new<'a>(decls: impl IntoIterator<Item = QualifiedDecl>) -> Self {
+    pub(crate) fn new(decls: impl IntoIterator<Item = QualifiedDecl>) -> Self {
         use QualifiedDecl as QD;
 
         let mut new = Self::new_empty();
@@ -190,7 +190,7 @@ impl Linker {
         name: &Identifier,
         num_oid: &NumericOid,
     ) -> InternalObjectDescriptor {
-        let declared_type = self.type_defs.get(&name);
+        let declared_type = self.type_defs.get(name);
 
         let smi_interpretation = match declared_type {
             Some(declared_type) => self.interpret_type(name, declared_type),
@@ -236,7 +236,7 @@ impl Linker {
         use SMIInterpretation as SI;
         use SMIScalar as SS;
 
-        if let Some(cached_interpretation) = self.type_interpretation_cache.borrow().get(&name) {
+        if let Some(cached_interpretation) = self.type_interpretation_cache.borrow().get(name) {
             return cached_interpretation.clone();
         }
 
@@ -300,7 +300,7 @@ impl Linker {
                     // Referenced types that are any other well-known type are scalars.
                     Some(other_wkt) => Ok(SI::Scalar((*other_wkt).into())),
 
-                    None => match &self.find_effective_type(&decl_type) {
+                    None => match &self.find_effective_type(decl_type) {
                         // Referenced types that are effectively a SEQUENCE are table rows. This is
                         // handled here instead of in the penultimate clause because effective type
                         // will be a plain type def and won't have an OID we can use to find the parent
@@ -309,7 +309,7 @@ impl Linker {
                             ty: PI::Builtin(BI::Sequence(_)),
                             ..
                         } => Ok(SI::TableRow(
-                            self.interpret_table_entry(&name, referent_name)?,
+                            self.interpret_table_entry(name, referent_name)?,
                         )),
 
                         // Referenced types that aren't well-known, and whose effective type is
@@ -327,7 +327,7 @@ impl Linker {
                         // Referenced types that have effective type that is NOT a reference are
                         // interpreted recursively (i.e. as the interpretation of the effective type).
                         non_referenced_type => {
-                            self.interpret_type(&referent_name, &non_referenced_type)
+                            self.interpret_type(referent_name, non_referenced_type)
                         }
                     },
                 }
@@ -380,12 +380,12 @@ impl Linker {
                 })?;
         let entry_num_oid = table_num_oid.index_by_fragment(fragment);
 
-        let field_interpretation = self.interpret_table_fields(&table_entry_name)?;
+        let field_interpretation = self.interpret_table_fields(table_entry_name)?;
 
         let empty_index = vec![];
-        let effective_index_fields = match self.object_indexes.get(&table_entry_name) {
+        let effective_index_fields = match self.object_indexes.get(table_entry_name) {
             Some(TableIndexing::Index(cols)) => cols,
-            Some(TableIndexing::Augments(name)) => match self.object_indexes.get(&name) {
+            Some(TableIndexing::Augments(name)) => match self.object_indexes.get(name) {
                 Some(TableIndexing::Index(cols)) => cols,
                 Some(TableIndexing::Augments(_)) | None => {
                     return Err(InterpretationError::TableAugmentsTargetBad {
@@ -398,7 +398,7 @@ impl Linker {
         let index_fields = effective_index_fields
             .iter()
             .filter_map(|(name, implied)| {
-                self.object_numeric_oids.get(&name).map(|num_oid| {
+                self.object_numeric_oids.get(name).map(|num_oid| {
                     (
                         IdentifiedObj::new(num_oid.clone(), name.clone()),
                         (*implied).into(),
@@ -439,7 +439,7 @@ impl Linker {
                     name: field_name.clone(),
                 }
             })?;
-            let interp = self.interpret_type(&field_name, &field_type)?;
+            let interp = self.interpret_type(&field_name, field_type)?;
             field_interpretations.insert(
                 IdentifiedObj::new(field_num_oid.clone(), field_name),
                 interp,
@@ -476,7 +476,7 @@ impl Linker {
         use BuiltinType as BI;
         use PlainType as PI;
         match &self.find_effective_type(ty).ty {
-            PI::Builtin(BI::Sequence(fields)) => Some(fields.iter().cloned().collect()),
+            PI::Builtin(BI::Sequence(fields)) => Some(fields.to_vec()),
             _ => None,
         }
     }
@@ -501,7 +501,7 @@ impl Linker {
                     } else if !visited_referent_names.insert(referent_name.clone()) {
                         None
                     } else {
-                        self.type_defs.get(&referent_name)
+                        self.type_defs.get(referent_name)
                     }
                 } else {
                     // The current effective_type is a Builtin type. We're done.

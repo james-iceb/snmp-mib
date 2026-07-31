@@ -142,7 +142,7 @@ impl IntoOidExpr for NumericOid {
     }
 }
 
-impl<'a> IntoOidExpr for &'a NumericOid {
+impl IntoOidExpr for &NumericOid {
     fn into_oid_expr(self) -> OidExpr {
         OidExpr::new(Identifier::root(), self)
     }

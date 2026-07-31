@@ -142,7 +142,7 @@ impl MIB {
                 }) => {
                     // The parent is a TableRow, so decode any table index values that are present in
                     // the fragment and re-interpret this as TableCell.
-                    let fragment = best_expr.fragment().into_iter().copied();
+                    let fragment = best_expr.fragment().iter().copied();
                     let instance_indices = self.decode_table_cell_indices(fragment, &table)?;
                     Ok(SI::TableCell(SMITableCell {
                         cell_interpretation: cell_scalar.clone(),
@@ -173,7 +173,7 @@ impl MIB {
         let mut instance_indices = vec![];
 
         for (index, encoding) in table.index_fields.iter() {
-            let decoded_value = match table.field_interpretation.get(&index) {
+            let decoded_value = match table.field_interpretation.get(index) {
                 Some(SI::Scalar(scalar_type)) => {
                     match scalar_type.decode_from_num_oid(&mut fragment, *encoding) {
                         Ok(Some(TableIndexValue::ObjectIdentifier(oidexpr))) => {
@@ -218,7 +218,7 @@ impl From<Loader> for MIB {
         let mut identifier_table = BTreeMap::new();
 
         for (name, num_oid) in linker.object_numeric_oids.iter() {
-            let entry = linker.make_entry(&name, num_oid);
+            let entry = linker.make_entry(name, num_oid);
             oid_descriptor_tree.insert(num_oid, entry);
             identifier_table.insert(name.clone(), Ok(num_oid.clone()));
         }

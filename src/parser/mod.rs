@@ -19,7 +19,7 @@ use crate::types::{Identifier, OidExpr};
 use smallvec::SmallVec;
 use winnow::{
     combinator::{alt, delimited, preceded, repeat},
-    IResult, Parser as _,
+    PResult, Parser as _,
 };
 
 /// This is like an OidExpr except the root identifier's module name is unresolved. Resolution
@@ -74,10 +74,7 @@ pub(crate) enum TableIndexing {
 
 impl ModuleDecl {
     pub(crate) fn is_imports(&self) -> bool {
-        match self {
-            ModuleDecl::Imports(_) => true,
-            _ => false,
-        }
+        matches!(self, ModuleDecl::Imports(_))
     }
 }
 
@@ -89,7 +86,7 @@ pub(crate) struct ParsedModule(pub(crate) String, pub(crate) Vec<ModuleDecl>);
 /// Parse a MIB module.
 ///
 /// This is the main entry point for the parser module.
-pub(crate) fn parse_module(data: &str) -> IResult<&str, ParsedModule> {
+pub(crate) fn parse_module(data: &mut &str) -> PResult<ParsedModule> {
     let module_decls = repeat(
         0..,
         alt((
@@ -119,7 +116,8 @@ pub(crate) fn parse_module(data: &str) -> IResult<&str, ParsedModule> {
         delimited(module_begin, module_decls, module_end),
     );
 
-    let (rem, res) = module.parse_next(data.trim())?;
+    let mut data = data.trim();
+    let res = module.parse_next(&mut data)?;
     let ret = ParsedModule(res.0.to_string(), res.1);
-    Ok((rem, ret))
+    Ok(ret)
 }

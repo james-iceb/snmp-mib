@@ -41,33 +41,28 @@ pub enum LoadFileError {
     },
     /// The MIB file was not syntactically valid, or contained ASN.1 syntax that `snmp-mib` does
     /// not (yet) support.
-    #[error("Parse error while loading MIB file")]
-    ParseError {
-        #[from]
-        source: winnow::error::InputError<String>,
-    },
+    #[error("Parse error while loading MIB file:\n{details}")]
+    ParseError { details: String },
 }
 
 mod load_file_error {
     use super::LoadFileError;
 
-    use winnow::error::{ErrMode, InputError, ErrorKind};
+    use winnow::error::{ContextError, ErrMode, ParseError};
 
-    impl<'a> From<ErrMode<InputError<&'a str>>> for LoadFileError {
-        fn from(e: ErrMode<InputError<&'a str>>) -> Self {
-            let err = match e {
-                ErrMode::Backtrack(InputError { input, kind }) | ErrMode::Cut(InputError { input, kind }) => {
-                    InputError {
-                        input: input.to_string(),
-                        kind,
-                    }
-                }
-                ErrMode::Incomplete(_) => InputError {
-                    input: String::new(),
-                    kind: ErrorKind::Complete,
-                },
-            };
-            Self::ParseError { source: err }
+    impl<'a> From<ParseError<&'a str, ContextError>> for LoadFileError {
+        fn from(err: ParseError<&'a str, ContextError>) -> Self {
+            Self::ParseError {
+                details: err.to_string(),
+            }
+        }
+    }
+
+    impl From<ErrMode<ContextError>> for LoadFileError {
+        fn from(err: ErrMode<ContextError>) -> Self {
+            Self::ParseError {
+                details: err.to_string(),
+            }
         }
     }
 }

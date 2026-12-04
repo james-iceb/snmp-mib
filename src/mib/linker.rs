@@ -496,9 +496,8 @@ impl Linker {
                     if SMI_WELL_KNOWN_TYPES
                         .get(referent_name.local_name())
                         .is_some()
+                        || !visited_referent_names.insert(referent_name.clone())
                     {
-                        None
-                    } else if !visited_referent_names.insert(referent_name.clone()) {
                         None
                     } else {
                         self.type_defs.get(referent_name)

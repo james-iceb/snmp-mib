@@ -201,7 +201,8 @@ impl Loader {
     ///
     /// This can be called repeatedly to load multiple MIB modules prior to compiling into a MIB.
     pub fn load(&mut self, module_contents: &str) -> Result<(), LoadFileError> {
-        let (_, ParsedModule(this_module, mut decls)) = parse_module(module_contents)?;
+        let mut module_contents = module_contents;
+        let ParsedModule(this_module, mut decls) = parse_module(&mut module_contents)?;
 
         let module_name_fixups = vec![("RFC-1213".to_string(), "RFC1213-MIB".to_string())]
             .into_iter()

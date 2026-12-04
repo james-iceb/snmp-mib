@@ -5,20 +5,20 @@ use crate::parser::atoms::{identifier, kw, quoted_string, sym, tok, unsigned};
 use crate::parser::{ModuleDecl, ObjectTypeDetails, RawOidExpr, TableIndexing};
 
 use winnow::{
-    ascii::not_line_ending,
+    ascii::till_line_ending,
     combinator::{
-        alt, delimited, not, opt, preceded, repeat, repeat_till0, separated1, separated_pair,
+        alt, delimited, not, opt, preceded, repeat, repeat_till, separated, separated_pair,
         terminated,
     },
-    token::{tag, take_till1},
-    IResult, Parser as _,
+    token::{literal, take_till},
+    PResult, Parser as _,
 };
 
 /// Parse an OID expression.
 ///
 /// This requires that every entry in the definition except the first either be a plain integer, or
 /// a name with an associated integer like `dod(2)`.
-fn oid_expr(input: &str) -> IResult<&str, RawOidExpr> {
+fn oid_expr(input: &mut &str) -> PResult<RawOidExpr> {
     let oid_elem = || {
         alt((
             unsigned::<u32>,
@@ -43,36 +43,36 @@ fn oid_expr(input: &str) -> IResult<&str, RawOidExpr> {
 }
 
 /// Parse a `STATUS` stanza in an SMI macro.
-fn macro_status(input: &str) -> IResult<&str, &str> {
+fn macro_status<'a>(input: &mut &'a str) -> PResult<&'a str> {
     preceded(
         kw("STATUS"),
         tok(alt((
-            tag("mandatory"),
-            tag("optional"),
-            tag("current"),
-            tag("deprecated"),
-            tag("obsolete"),
+            literal("mandatory"),
+            literal("optional"),
+            literal("current"),
+            literal("deprecated"),
+            literal("obsolete"),
         ))),
     )
     .parse_next(input)
 }
 
 /// Parse a `DESCRIPTION` stanza in an SMI macro.
-fn macro_description(input: &str) -> IResult<&str, &str> {
+fn macro_description<'a>(input: &mut &'a str) -> PResult<&'a str> {
     preceded(kw("DESCRIPTION"), quoted_string).parse_next(input)
 }
 
 /// Parse a `REFERENCE` stanza in an SMI macro.
-fn macro_reference(input: &str) -> IResult<&str, Option<&str>> {
+fn macro_reference<'a>(input: &mut &'a str) -> PResult<Option<&'a str>> {
     opt(preceded(kw("REFERENCE"), quoted_string)).parse_next(input)
 }
 
 /// Parse a `DEFVAL` stanza in an SMI macro.
-fn macro_defval(input: &str) -> IResult<&str, &str> {
+fn macro_defval<'a>(input: &mut &'a str) -> PResult<&'a str> {
     let defval_val = alt((
-        delimited(sym("{"), take_till1("}"), sym("}")),
+        delimited(sym("{"), take_till(1.., '}'), sym("}")),
         (sym("{"), sym("}")).value(""),
-        take_till1("}"),
+        take_till(1.., '}'),
     ));
     preceded(kw("DEFVAL"), delimited(sym("{"), defval_val, sym("}"))).parse_next(input)
 }
@@ -82,14 +82,14 @@ fn macro_defval(input: &str) -> IResult<&str, &str> {
 /// Depending on which macro it occurs in, only certain subsets of specifiers are grammatically
 /// valid by the standard, but that is ignored here and this parser is used universally to accept
 /// any allowed specifiers from every macro defined in SMI.
-fn access_specifier(input: &str) -> IResult<&str, &str> {
+fn access_specifier<'a>(input: &mut &'a str) -> PResult<&'a str> {
     tok(alt((
-        tag("accessible-for-notify"),
-        tag("not-accessible"),
-        tag("not-implemented"),
-        tag("read-create"),
-        tag("read-only"),
-        tag("read-write"),
+        literal("accessible-for-notify"),
+        literal("not-accessible"),
+        literal("not-implemented"),
+        literal("read-create"),
+        literal("read-only"),
+        literal("read-write"),
     )))
     .parse_next(input)
 }
@@ -98,9 +98,9 @@ fn access_specifier(input: &str) -> IResult<&str, &str> {
 ///
 /// Order and structure is not preserved; the parsed result contains a hash with a key for each
 /// imported name, and associated value the name of the module from which it was imported.
-pub(crate) fn imports(input: &str) -> IResult<&str, ModuleDecl> {
+pub(crate) fn imports(input: &mut &str) -> PResult<ModuleDecl> {
     let import = separated_pair(
-        separated1(identifier, sym(",")).map(|v: Vec<&str>| v),
+        separated(1.., identifier, sym(",")).map(|v: Vec<&str>| v),
         kw("FROM"),
         identifier,
     )
@@ -126,10 +126,10 @@ pub(crate) fn imports(input: &str) -> IResult<&str, ModuleDecl> {
 /// Parse and discard an `EXPORTS` stanza.
 ///
 /// Successful parse always produces a `ModuleDecl::Irrelevant`.
-pub(crate) fn exports(input: &str) -> IResult<&str, ModuleDecl> {
+pub(crate) fn exports(input: &mut &str) -> PResult<ModuleDecl> {
     delimited(
         kw("EXPORTS"),
-        separated1(identifier, sym(",")).map(|v: Vec<&str>| v),
+        separated(1.., identifier, sym(",")).map(|v: Vec<&str>| v),
         sym(";"),
     )
     .value(ModuleDecl::Irrelevant)
@@ -137,7 +137,7 @@ pub(crate) fn exports(input: &str) -> IResult<&str, ModuleDecl> {
 }
 
 /// Parse a `MODULE-IDENTITY` macro.
-pub(crate) fn module_identity(input: &str) -> IResult<&str, ModuleDecl> {
+pub(crate) fn module_identity(input: &mut &str) -> PResult<ModuleDecl> {
     let revision = (kw("REVISION"), quoted_string, macro_description);
 
     (
@@ -147,12 +147,12 @@ pub(crate) fn module_identity(input: &str) -> IResult<&str, ModuleDecl> {
         preceded(kw("ORGANIZATION"), quoted_string),
         preceded(kw("CONTACT-INFO"), quoted_string),
         macro_description,
-        repeat(0.., revision),
+        repeat(0.., revision).map(|v: Vec<_>| v),
         sym("::="),
         oid_expr,
     )
         .map(
-            |t: (&str, _, &str, &str, &str, _, Vec<(&str, &str, &str)>, _, _)| {
+            |t| {
                 ModuleDecl::ModuleIdentity(t.0.to_string(), t.8)
             },
         )
@@ -160,7 +160,7 @@ pub(crate) fn module_identity(input: &str) -> IResult<&str, ModuleDecl> {
 }
 
 /// Parse a `TEXTUAL-CONVENTION` macro.
-pub(crate) fn textual_convention(input: &str) -> IResult<&str, ModuleDecl> {
+pub(crate) fn textual_convention(input: &mut &str) -> PResult<ModuleDecl> {
     (
         identifier,
         sym("::="),
@@ -176,7 +176,7 @@ pub(crate) fn textual_convention(input: &str) -> IResult<&str, ModuleDecl> {
 }
 
 /// Parse a plain OID definition (one defined in ASN.1 without an SMI macro).
-pub(crate) fn plain_oid_def(input: &str) -> IResult<&str, ModuleDecl> {
+pub(crate) fn plain_oid_def(input: &mut &str) -> PResult<ModuleDecl> {
     (
         identifier,
         kw("OBJECT"),
@@ -189,14 +189,14 @@ pub(crate) fn plain_oid_def(input: &str) -> IResult<&str, ModuleDecl> {
 }
 
 /// Parse a plain type definition (one defined in ASN.1 without an SMI macro).
-pub(crate) fn plain_type_def(input: &str) -> IResult<&str, ModuleDecl> {
+pub(crate) fn plain_type_def(input: &mut &str) -> PResult<ModuleDecl> {
     (identifier, sym("::="), asn_type)
         .map(|t| ModuleDecl::PlainTypeDef(t.0.to_string(), t.2))
         .parse_next(input)
 }
 
 /// Parse an `OBJECT-IDENTITY` macro.
-pub(crate) fn object_identity(input: &str) -> IResult<&str, ModuleDecl> {
+pub(crate) fn object_identity(input: &mut &str) -> PResult<ModuleDecl> {
     (
         identifier,
         kw("OBJECT-IDENTITY"),
@@ -211,12 +211,12 @@ pub(crate) fn object_identity(input: &str) -> IResult<&str, ModuleDecl> {
 }
 
 /// Parse an `OBJECT-TYPE` macro.
-pub(crate) fn object_type(input: &str) -> IResult<&str, ModuleDecl> {
+pub(crate) fn object_type(input: &mut &str) -> PResult<ModuleDecl> {
     let index = preceded(
         kw("INDEX"),
         delimited(
             sym("{"),
-            separated1((opt(kw("IMPLIED")), identifier), sym(",")),
+            separated(1.., (opt(kw("IMPLIED")), identifier), sym(",")),
             sym("}"),
         ),
     )
@@ -235,7 +235,7 @@ pub(crate) fn object_type(input: &str) -> IResult<&str, ModuleDecl> {
         preceded(kw("SYNTAX"), asn_type),
         opt(preceded(kw("UNITS"), quoted_string)),
         preceded(
-            tok(alt((tag("MAX-ACCESS"), tag("ACCESS")))),
+            tok(alt((literal("MAX-ACCESS"), literal("ACCESS")))),
             access_specifier,
         ),
         macro_status,
@@ -261,8 +261,8 @@ pub(crate) fn object_type(input: &str) -> IResult<&str, ModuleDecl> {
 }
 
 /// Parse a `NOTIFICATION-TYPE` macro.
-pub(crate) fn notification_type(input: &str) -> IResult<&str, ModuleDecl> {
-    let objects = separated1(identifier, sym(","));
+pub(crate) fn notification_type(input: &mut &str) -> PResult<ModuleDecl> {
+    let objects = separated(1.., identifier, sym(","));
     (
         identifier,
         kw("NOTIFICATION-TYPE"),
@@ -290,10 +290,10 @@ pub(crate) fn notification_type(input: &str) -> IResult<&str, ModuleDecl> {
 }
 
 /// Parse a `MODULE-COMPLIANCE` macro.
-pub(crate) fn module_compliance(input: &str) -> IResult<&str, ModuleDecl> {
+pub(crate) fn module_compliance(input: &mut &str) -> PResult<ModuleDecl> {
     let mandatory_groups = preceded(
         kw("MANDATORY-GROUPS"),
-        delimited(sym("{"), separated1(identifier, sym(",")), sym("}")),
+        delimited(sym("{"), separated(1.., identifier, sym(",")), sym("}")),
     )
     .map(|v: Vec<&str>| v);
     let compliance_group = preceded(kw("GROUP"), terminated(identifier, macro_description));
@@ -316,7 +316,11 @@ pub(crate) fn module_compliance(input: &str) -> IResult<&str, ModuleDecl> {
             preceded(
                 kw("MODULE"),
                 opt((
-                    not(alt((tag("MANDATORY-GROUPS"), tag("OBJECT"), tag("GROUP")))),
+                    not(alt((
+                        literal("MANDATORY-GROUPS"),
+                        literal("OBJECT"),
+                        literal("GROUP"),
+                    ))),
                     identifier,
                 )),
             ),
@@ -341,10 +345,10 @@ pub(crate) fn module_compliance(input: &str) -> IResult<&str, ModuleDecl> {
 }
 
 /// Parse an `OBJECT-GROUP` macro.
-pub(crate) fn object_group(input: &str) -> IResult<&str, ModuleDecl> {
+pub(crate) fn object_group(input: &mut &str) -> PResult<ModuleDecl> {
     let objects = preceded(
         kw("OBJECTS"),
-        delimited(sym("{"), separated1(identifier, sym(",")), sym("}")),
+        delimited(sym("{"), separated(1.., identifier, sym(",")), sym("}")),
     )
     .map(|v: Vec<&str>| v);
     (
@@ -368,10 +372,10 @@ pub(crate) fn object_group(input: &str) -> IResult<&str, ModuleDecl> {
 }
 
 /// Parse a `NOTIFICATION-GROUP` macro.
-pub(crate) fn notification_group(input: &str) -> IResult<&str, ModuleDecl> {
+pub(crate) fn notification_group(input: &mut &str) -> PResult<ModuleDecl> {
     let notifications = preceded(
         kw("NOTIFICATIONS"),
-        delimited(sym("{"), separated1(identifier, sym(",")), sym("}")),
+        delimited(sym("{"), separated(1.., identifier, sym(",")), sym("}")),
     )
     .map(|v: Vec<&str>| v);
     (
@@ -398,21 +402,21 @@ pub(crate) fn notification_group(input: &str) -> IResult<&str, ModuleDecl> {
 ///
 /// The name is returned but the body is thrown away, as the grammars for SMI macros are all
 /// hard-coded in this parser.
-pub(crate) fn macro_def(input: &str) -> IResult<&str, ModuleDecl> {
+pub(crate) fn macro_def(input: &mut &str) -> PResult<ModuleDecl> {
     (
         identifier,
         kw("MACRO"),
         sym("::="),
         kw("BEGIN"),
-        repeat_till0(tok(not_line_ending), kw("END")).map(|t: ((), &str)| t),
+        repeat_till(0.., tok(till_line_ending), kw("END")).map(|t: ((), &str)| t),
     )
         .map(|t| ModuleDecl::MacroDef(t.0.to_string()))
         .parse_next(input)
 }
 
 /// Parse an `AGENT-CAPABILITIES` macro.
-pub(crate) fn agent_capabilities(input: &str) -> IResult<&str, ModuleDecl> {
-    let identifier_list = || separated1(identifier, sym(",")).map(|v: Vec<&str>| v);
+pub(crate) fn agent_capabilities(input: &mut &str) -> PResult<ModuleDecl> {
+    let identifier_list = || separated(1.., identifier, sym(",")).map(|v: Vec<&str>| v);
     let variation = (
         preceded(kw("VARIATION"), identifier),
         opt(preceded(kw("SYNTAX"), asn_type)),
@@ -449,8 +453,8 @@ pub(crate) fn agent_capabilities(input: &str) -> IResult<&str, ModuleDecl> {
 }
 
 /// Parse a `TRAP-TYPE` macro.
-pub(crate) fn trap_type(input: &str) -> IResult<&str, ModuleDecl> {
-    let identifier_list = || separated1(identifier, sym(",")).map(|v: Vec<&str>| v);
+pub(crate) fn trap_type(input: &mut &str) -> PResult<ModuleDecl> {
+    let identifier_list = || separated(1.., identifier, sym(",")).map(|v: Vec<&str>| v);
     (
         identifier,
         kw("TRAP-TYPE"),
@@ -474,9 +478,12 @@ mod tests {
     //use crate::parser::{ModuleDecl, ObjectTypeDetails, RawOidExpr, TableIndexing};
 
     macro_rules! parse_ok {
-        ($parser:expr, $case:literal, $val:expr) => {
-            assert_eq!($parser($case), Ok(("", $val)))
-        };
+        ($parser:expr, $case:literal, $val:expr) => {{
+            let mut input = $case;
+            let result = ($parser)(&mut input).expect("parse failed");
+            assert_eq!(result, $val);
+            assert_eq!(input, "");
+        }};
     }
 
     #[test]

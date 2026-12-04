@@ -23,9 +23,9 @@ pub(crate) fn ws_or_comment(input: &str) -> IResult<&str, ()> {
 /// amount of whitespace or comments (which it discards), or punctuation or EOF (which it does not
 /// consume) after the token. This prevents the problem of `ptok(tag("FOO"))` successfully matching
 /// `"FOObar"`, for example, when `FOO` is a keyword and `bar` is an identifier.
-pub(crate) fn tok<'a, F, O>(inner: F) -> impl Parser<&'a str, O, winnow::error::Error<&'a str>>
+pub(crate) fn tok<'a, F, O>(inner: F) -> impl Parser<&'a str, O, winnow::error::InputError<&'a str>>
 where
-    F: Parser<&'a str, O, winnow::error::Error<&'a str>>,
+    F: Parser<&'a str, O, winnow::error::InputError<&'a str>>,
 {
     let punc = peek(one_of(".,;:()[]{}<>=|")).value(());
     let end = eof.value(());
@@ -45,9 +45,9 @@ pub(crate) fn kw(word: &'static str) -> impl Fn(&str) -> IResult<&str, &str> {
 ///
 /// This whitespace eater is used for punctuation instead of `tok` as it will accept zero-length
 /// whitespace or comments after the token.
-pub(crate) fn ptok<'a, F, O>(inner: F) -> impl Parser<&'a str, O, winnow::error::Error<&'a str>>
+pub(crate) fn ptok<'a, F, O>(inner: F) -> impl Parser<&'a str, O, winnow::error::InputError<&'a str>>
 where
-    F: Parser<&'a str, O, winnow::error::Error<&'a str>>,
+    F: Parser<&'a str, O, winnow::error::InputError<&'a str>>,
 {
     terminated(inner, repeat(0.., ws_or_comment).map(|_: ()| ()))
 }

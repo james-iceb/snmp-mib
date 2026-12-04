@@ -44,25 +44,25 @@ pub enum LoadFileError {
     #[error("Parse error while loading MIB file")]
     ParseError {
         #[from]
-        source: winnow::error::Error<String>,
+        source: winnow::error::InputError<String>,
     },
 }
 
 mod load_file_error {
     use super::LoadFileError;
 
-    use winnow::error::{ErrMode, Error, ErrorKind};
+    use winnow::error::{ErrMode, InputError, ErrorKind};
 
-    impl<'a> From<ErrMode<Error<&'a str>>> for LoadFileError {
-        fn from(e: ErrMode<Error<&'a str>>) -> Self {
+    impl<'a> From<ErrMode<InputError<&'a str>>> for LoadFileError {
+        fn from(e: ErrMode<InputError<&'a str>>) -> Self {
             let err = match e {
-                ErrMode::Backtrack(Error { input, kind }) | ErrMode::Cut(Error { input, kind }) => {
-                    Error {
+                ErrMode::Backtrack(InputError { input, kind }) | ErrMode::Cut(InputError { input, kind }) => {
+                    InputError {
                         input: input.to_string(),
                         kind,
                     }
                 }
-                ErrMode::Incomplete(_) => Error {
+                ErrMode::Incomplete(_) => InputError {
                     input: String::new(),
                     kind: ErrorKind::Complete,
                 },

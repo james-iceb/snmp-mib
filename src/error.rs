@@ -48,7 +48,7 @@ pub enum LoadFileError {
 mod load_file_error {
     use super::LoadFileError;
 
-    use winnow::error::{ContextError, ErrMode, ParseError};
+    use winnow::error::{ContextError, ParseError};
 
     impl<'a> From<ParseError<&'a str, ContextError>> for LoadFileError {
         fn from(err: ParseError<&'a str, ContextError>) -> Self {
@@ -58,8 +58,9 @@ mod load_file_error {
         }
     }
 
-    impl From<ErrMode<ContextError>> for LoadFileError {
-        fn from(err: ErrMode<ContextError>) -> Self {
+    // Optional: useful if you call `.parse_next(&mut input)` directly on a `winnow::Result<O>` parser
+    impl From<ContextError> for LoadFileError {
+        fn from(err: ContextError) -> Self {
             Self::ParseError {
                 details: err.to_string(),
             }

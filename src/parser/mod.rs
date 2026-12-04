@@ -22,7 +22,7 @@ use winnow::{
     Parser as _,
 };
 
-type WResult<O> = winnow::error::ModalResult<O>;
+type WResult<O> = winnow::error::Result<O>;
 
 /// This is like an OidExpr except the root identifier's module name is unresolved. Resolution
 /// happens in the `Loader`.

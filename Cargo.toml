@@ -1,7 +1,7 @@
 [package]
 name = "snmp-mib"
 description = "An implementation of the SNMP Management Information Base"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2018"
 authors = ["Kyle Schaffrick <kyle@raidi.us>"]
 keywords = ["snmp", "mib", "smi"]

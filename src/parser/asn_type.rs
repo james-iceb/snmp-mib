@@ -9,10 +9,11 @@ use std::collections::HashMap;
 use num::{bigint::ToBigInt, integer::Integer, BigInt, Num};
 use winnow::{
     combinator::{alt, delimited, opt, preceded, separated, separated_pair, terminated},
-    PResult, Parser as _,
+    Parser as _,
 };
 
 use crate::parser::atoms::{identifier, kw, signed, sym, unsigned};
+use crate::parser::WResult;
 
 /// A representation of a complete ASN.1 type.
 ///
@@ -492,20 +493,20 @@ impl TypeTag {
 
 //////////////////////////////////////////////////////////////////////////////////////////
 
-pub(crate) fn asn_type(input: &mut &str) -> PResult<Type<String>> {
+pub(crate) fn asn_type(input: &mut &str) -> WResult<Type<String>> {
     asn_type_common(&builtin_type).parse_next(input)
 }
 
 /// Workaround for a compiler hang which occurs if asn_type is used inside a production that is
 /// called from asn_type. This calls builtin_type_nonrec instead of builtin_type but is otherwise
 /// identical.
-fn asn_type_nonrec(input: &mut &str) -> PResult<Type<String>> {
+fn asn_type_nonrec(input: &mut &str) -> WResult<Type<String>> {
     asn_type_common(&builtin_type_nonrec).parse_next(input)
 }
 
 fn asn_type_common<'a>(
-    builtin_type: &'a dyn Fn(&mut &str) -> PResult<BuiltinType<String>>,
-) -> impl 'a + Fn(&mut &str) -> PResult<Type<String>> {
+    builtin_type: &'a dyn Fn(&mut &str) -> WResult<BuiltinType<String>>,
+) -> impl 'a + Fn(&mut &str) -> WResult<Type<String>> {
     move |input| {
         (
             opt(type_tag),
@@ -521,7 +522,7 @@ fn asn_type_common<'a>(
     }
 }
 
-fn builtin_type(input: &mut &str) -> PResult<BuiltinType<String>> {
+fn builtin_type(input: &mut &str) -> WResult<BuiltinType<String>> {
     alt((
         builtin_type_nonrec,
         builtin_type_sequence,
@@ -534,7 +535,7 @@ fn builtin_type(input: &mut &str) -> PResult<BuiltinType<String>> {
 /// Workaround for a compiler hang which occurs if asn_type is used inside a production that is
 /// called from asn_type. All builtin_type alternates that do not transitively contain an asn_type
 /// production go here; alternates which do go in builtin_type directly.
-fn builtin_type_nonrec(input: &mut &str) -> PResult<BuiltinType<String>> {
+fn builtin_type_nonrec(input: &mut &str) -> WResult<BuiltinType<String>> {
     alt((
         kw("BOOLEAN").value(BuiltinType::Boolean),
         (kw("OCTET"), kw("STRING")).value(BuiltinType::OctetString),
@@ -545,13 +546,13 @@ fn builtin_type_nonrec(input: &mut &str) -> PResult<BuiltinType<String>> {
     .parse_next(input)
 }
 
-fn builtin_type_integer(input: &mut &str) -> PResult<BuiltinType<String>> {
+fn builtin_type_integer(input: &mut &str) -> WResult<BuiltinType<String>> {
     preceded(kw("INTEGER"), opt(named_number_list))
         .map(BuiltinType::Integer)
         .parse_next(input)
 }
 
-fn named_number_list<T>(input: &mut &str) -> PResult<HashMap<String, T>>
+fn named_number_list<T>(input: &mut &str) -> WResult<HashMap<String, T>>
 where
     T: Num,
 {
@@ -565,13 +566,13 @@ where
     .parse_next(input)
 }
 
-fn builtin_type_sequence_of(input: &mut &str) -> PResult<BuiltinType<String>> {
+fn builtin_type_sequence_of(input: &mut &str) -> WResult<BuiltinType<String>> {
     preceded((kw("SEQUENCE"), kw("OF")), asn_type_nonrec)
         .map(|t| BuiltinType::SequenceOf(Box::new(t)))
         .parse_next(input)
 }
 
-fn named_type_list_nonrec(input: &mut &str) -> PResult<Vec<(String, Type<String>)>> {
+fn named_type_list_nonrec(input: &mut &str) -> WResult<Vec<(String, Type<String>)>> {
     terminated(
         separated(1.., (identifier, asn_type_nonrec), sym(",")),
         opt(sym(",")),
@@ -585,7 +586,7 @@ fn named_type_list_nonrec(input: &mut &str) -> PResult<Vec<(String, Type<String>
 }
 
 /// Extensions, exceptions, optional fields, default values, and COMPONENTS OF are not supported.
-fn builtin_type_sequence(input: &mut &str) -> PResult<BuiltinType<String>> {
+fn builtin_type_sequence(input: &mut &str) -> WResult<BuiltinType<String>> {
     preceded(
         kw("SEQUENCE"),
         delimited(sym("{"), named_type_list_nonrec, sym("}")),
@@ -594,7 +595,7 @@ fn builtin_type_sequence(input: &mut &str) -> PResult<BuiltinType<String>> {
     .parse_next(input)
 }
 
-fn builtin_type_choice(input: &mut &str) -> PResult<BuiltinType<String>> {
+fn builtin_type_choice(input: &mut &str) -> WResult<BuiltinType<String>> {
     preceded(
         kw("CHOICE"),
         delimited(sym("{"), named_type_list_nonrec, sym("}")),
@@ -607,7 +608,7 @@ fn builtin_type_choice(input: &mut &str) -> PResult<BuiltinType<String>> {
 
 /// Significant subset of actual constraint grammar. Supports value and size only, and union of
 /// range and single value only.
-fn constraint(input: &mut &str) -> PResult<Constraint> {
+fn constraint(input: &mut &str) -> WResult<Constraint> {
     let size = preceded(kw("SIZE"), delimited(sym("("), value_constraint, sym(")"))).map(
         |Constraint { value, .. }| Constraint {
             size: value,
@@ -627,7 +628,7 @@ fn constraint(input: &mut &str) -> PResult<Constraint> {
     .parse_next(input)
 }
 
-fn value_constraint(input: &mut &str) -> PResult<Constraint> {
+fn value_constraint(input: &mut &str) -> WResult<Constraint> {
     let lower = alt((sym("MIN").value(None), signed.map(Option::Some)));
     let upper = alt((kw("MAX").value(None), signed.map(Option::Some)));
     let range = separated_pair(lower, sym(".."), upper).map(|t| match t {
@@ -651,7 +652,7 @@ fn value_constraint(input: &mut &str) -> PResult<Constraint> {
 //////////////////////////////////////////////////////////////////////////////////////////
 
 /// Encoding references are not supported.
-fn type_tag(input: &mut &str) -> PResult<TypeTag> {
+fn type_tag(input: &mut &str) -> WResult<TypeTag> {
     let class = opt(alt((
         kw("UNIVERSAL").value(TypeTagClass::Universal),
         kw("APPLICATION").value(TypeTagClass::Application),

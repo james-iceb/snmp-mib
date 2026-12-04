@@ -1,3 +1,4 @@
+use crate::parser::WResult;
 use num::Num;
 use winnow::{
     ascii::{
@@ -5,11 +6,11 @@ use winnow::{
     },
     combinator::{alt, delimited, eof, peek, repeat, terminated},
     token::{literal, one_of, take_till},
-    PResult, Parser,
+    Parser,
 };
 
 /// Parse whitespace or comments and throw them away. Does *not* match zero length.
-pub(crate) fn ws_or_comment(input: &mut &str) -> PResult<()> {
+pub(crate) fn ws_or_comment(input: &mut &str) -> WResult<()> {
     let white = || multispace1.value(());
     let comment = || (literal("--"), till_line_ending).value(());
     alt((comment(), white())).value(()).parse_next(input)
@@ -39,7 +40,7 @@ where
     terminated(inner, del)
 }
 
-pub(crate) fn kw<'a>(word: &'a str) -> impl Fn(&mut &'a str) -> PResult<&'a str> {
+pub(crate) fn kw<'a>(word: &'a str) -> impl Fn(&mut &'a str) -> WResult<&'a str> {
     move |input| tok(literal(word)).parse_next(input)
 }
 
@@ -59,16 +60,16 @@ where
 }
 
 /// Parse a MIB identifier.
-pub(crate) fn identifier<'a>(input: &mut &'a str) -> PResult<&'a str> {
+pub(crate) fn identifier<'a>(input: &mut &'a str) -> WResult<&'a str> {
     tok((
         alpha1,
         repeat(0.., alt((alphanumeric1, literal("-")))).map(|_: ()| ()),
     )
-        .recognize())
+        .take())
     .parse_next(input)
 }
 
-pub(crate) fn sym<'a>(sym: &'a str) -> impl Fn(&mut &'a str) -> PResult<&'a str> {
+pub(crate) fn sym<'a>(sym: &'a str) -> impl Fn(&mut &'a str) -> WResult<&'a str> {
     move |input| ptok(literal(sym)).parse_next(input)
 }
 
@@ -76,19 +77,19 @@ pub(crate) fn sym<'a>(sym: &'a str) -> impl Fn(&mut &'a str) -> PResult<&'a str>
 ///
 /// String may potentially span many lines, as is common in MIB definitions. Does not currently
 /// support escaped close-quote.
-pub(crate) fn quoted_string<'a>(input: &mut &'a str) -> PResult<&'a str> {
+pub(crate) fn quoted_string<'a>(input: &mut &'a str) -> WResult<&'a str> {
     delimited('"', take_till(0.., '"'), tok('"')).parse_next(input)
 }
 
-pub(crate) fn signed<T>(input: &mut &str) -> PResult<T>
+pub(crate) fn signed<T>(input: &mut &str) -> WResult<T>
 where
     T: Num,
 {
-    let dec = tok((literal("-"), digit1).recognize());
+    let dec = tok((literal("-"), digit1).take());
     alt((dec.verify_map(|t| T::from_str_radix(t, 10).ok()), unsigned)).parse_next(input)
 }
 
-pub(crate) fn unsigned<T>(input: &mut &str) -> PResult<T>
+pub(crate) fn unsigned<T>(input: &mut &str) -> WResult<T>
 where
     T: Num,
 {

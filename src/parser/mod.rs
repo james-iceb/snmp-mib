@@ -19,8 +19,10 @@ use crate::types::{Identifier, OidExpr};
 use smallvec::SmallVec;
 use winnow::{
     combinator::{alt, delimited, preceded, repeat},
-    PResult, Parser as _,
+    Parser as _,
 };
+
+type WResult<O> = winnow::error::ModalResult<O>;
 
 /// This is like an OidExpr except the root identifier's module name is unresolved. Resolution
 /// happens in the `Loader`.
@@ -86,7 +88,7 @@ pub(crate) struct ParsedModule(pub(crate) String, pub(crate) Vec<ModuleDecl>);
 /// Parse a MIB module.
 ///
 /// This is the main entry point for the parser module.
-pub(crate) fn parse_module(data: &mut &str) -> PResult<ParsedModule> {
+pub(crate) fn parse_module(data: &mut &str) -> WResult<ParsedModule> {
     let module_decls = repeat(
         0..,
         alt((

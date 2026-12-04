@@ -2,7 +2,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::convert::TryInto;
 use std::fmt::Debug;
 
-use num::BigInt;
+use num_bigint::BigInt;
 
 use crate::error::IndexDecodeError;
 use crate::mib::smi_well_known::SMIWellKnown;

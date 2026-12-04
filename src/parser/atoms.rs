@@ -1,5 +1,5 @@
 use crate::parser::WResult;
-use num::Num;
+use num_traits::Num;
 use winnow::{
     ascii::{
         alpha1, alphanumeric1, digit1, hex_digit1, multispace0, multispace1, till_line_ending,

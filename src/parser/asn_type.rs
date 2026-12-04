@@ -6,7 +6,9 @@
 
 use std::collections::HashMap;
 
-use num::{bigint::ToBigInt, integer::Integer, BigInt, Num};
+use num_bigint::{BigInt, ToBigInt};
+use num_integer::Integer;
+use num_traits::Num;
 use winnow::{
     combinator::{alt, delimited, opt, preceded, separated, separated_pair, terminated},
     Parser as _,

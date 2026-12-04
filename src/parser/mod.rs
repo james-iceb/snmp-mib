@@ -16,13 +16,13 @@ use std::collections::HashMap;
 use crate::parser::atoms::{identifier, kw, sym, ws_or_comment};
 use crate::types::{Identifier, OidExpr};
 
+use smallvec::SmallVec;
 use winnow::{
     branch::alt,
     multi::many0,
     sequence::{delimited, preceded},
     IResult, Parser as _,
 };
-use smallvec::SmallVec;
 
 /// This is like an OidExpr except the root identifier's module name is unresolved. Resolution
 /// happens in the `Loader`.
@@ -118,7 +118,7 @@ pub(crate) fn parse_module(data: &str) -> IResult<&str, ParsedModule> {
         delimited(module_begin, module_decls, module_end),
     );
 
-    let (rem, res) = module.parse(data.trim())?;
+    let (rem, res) = module.parse_next(data.trim())?;
     let ret = ParsedModule(res.0.to_string(), res.1);
     Ok((rem, ret))
 }

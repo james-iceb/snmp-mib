@@ -1,22 +1,21 @@
+use num::Num;
 use winnow::{
     branch::alt,
-    bytes::complete::{is_not, tag},
-    character::complete::{
-        alpha1, alphanumeric1, char as the_char, digit1, hex_digit1, multispace0, multispace1,
-        not_line_ending, one_of,
+    bytes::{one_of, tag, take_till1},
+    character::{
+        alpha1, alphanumeric1, digit1, hex_digit1, multispace0, multispace1, not_line_ending,
     },
-    combinator::{eof, map, map_opt, opt, peek, recognize, value},
+    combinator::{eof, opt, peek},
     multi::{many0, many1},
-    sequence::{delimited, pair, terminated},
+    sequence::{delimited, terminated},
     IResult, Parser,
 };
-use num::Num;
 
 /// Parse whitespace or comments and throw them away. Does *not* match zero length.
 pub(crate) fn ws_or_comment(input: &str) -> IResult<&str, ()> {
-    let white = || value((), multispace1);
-    let comment = || value((), pair(tag("--"), not_line_ending));
-    value((), alt((comment(), white()))).parse(input)
+    let white = || multispace1.value(());
+    let comment = || (tag("--"), not_line_ending).value(());
+    alt((comment(), white())).value(()).parse_next(input)
 }
 
 /// Wrap a non-punctuation parser to eat trailing whitespace.
@@ -29,20 +28,18 @@ pub(crate) fn ws_or_comment(input: &str) -> IResult<&str, ()> {
 /// amount of whitespace or comments (which it discards), or punctuation or EOF (which it does not
 /// consume) after the token. This prevents the problem of `ptok(tag("FOO"))` successfully matching
 /// `"FOObar"`, for example, when `FOO` is a keyword and `bar` is an identifier.
-pub(crate) fn tok<'a, F, O>(
-    inner: F,
-) -> impl Parser<&'a str, O, winnow::error::Error<&'a str>>
+pub(crate) fn tok<'a, F, O>(inner: F) -> impl Parser<&'a str, O, winnow::error::Error<&'a str>>
 where
     F: Parser<&'a str, O, winnow::error::Error<&'a str>>,
 {
-    let punc = value((), peek(one_of(".,;:()[]{}<>=|")));
-    let end = value((), eof);
+    let punc = peek(one_of(".,;:()[]{}<>=|")).value(());
+    let end = eof.value(());
     let del = alt((many1(ws_or_comment).map(|_: ()| ()), punc, end));
     terminated(inner, del)
 }
 
 pub(crate) fn kw(word: &'static str) -> impl Fn(&str) -> IResult<&str, &str> {
-    move |input| tok(tag(word)).parse(input)
+    move |input| tok(tag(word)).parse_next(input)
 }
 
 /// Wrap a punctuation parser to eat trailing whitespace.
@@ -53,9 +50,7 @@ pub(crate) fn kw(word: &'static str) -> impl Fn(&str) -> IResult<&str, &str> {
 ///
 /// This whitespace eater is used for punctuation instead of `tok` as it will accept zero-length
 /// whitespace or comments after the token.
-pub(crate) fn ptok<'a, F, O>(
-    inner: F,
-) -> impl Parser<&'a str, O, winnow::error::Error<&'a str>>
+pub(crate) fn ptok<'a, F, O>(inner: F) -> impl Parser<&'a str, O, winnow::error::Error<&'a str>>
 where
     F: Parser<&'a str, O, winnow::error::Error<&'a str>>,
 {
@@ -64,15 +59,16 @@ where
 
 /// Parse a MIB identifier.
 pub(crate) fn identifier(input: &str) -> IResult<&str, &str> {
-    tok(recognize(pair(
+    tok((
         alpha1,
         many0(alt((alphanumeric1, tag("-")))).map(|_: ()| ()),
-    )))
-    .parse(input)
+    )
+        .recognize())
+    .parse_next(input)
 }
 
 pub(crate) fn sym(sym: &'static str) -> impl Fn(&str) -> IResult<&str, &str> {
-    move |input| ptok(tag(sym)).parse(input)
+    move |input| ptok(tag(sym)).parse_next(input)
 }
 
 /// Parse a double-quoted string.
@@ -82,42 +78,38 @@ pub(crate) fn sym(sym: &'static str) -> impl Fn(&str) -> IResult<&str, &str> {
 pub(crate) fn quoted_string(input: &str) -> IResult<&str, &str> {
     delimited(
         tag("\""),
-        map(opt(is_not("\"")), |s| s.unwrap_or("")),
+        opt(take_till1("\"")).map(|s| s.unwrap_or("")),
         tok(tag("\"")),
     )
-    .parse(input)
+    .parse_next(input)
 }
 
 pub(crate) fn signed<T>(input: &str) -> IResult<&str, T>
 where
     T: Num,
 {
-    let dec = tok(recognize(pair(tag("-"), digit1)));
-    alt((map_opt(dec, |t| T::from_str_radix(t, 10).ok()), unsigned)).parse(input)
+    let dec = tok((tag("-"), digit1).recognize());
+    alt((dec.verify_map(|t| T::from_str_radix(t, 10).ok()), unsigned)).parse_next(input)
 }
 
 pub(crate) fn unsigned<T>(input: &str) -> IResult<&str, T>
 where
     T: Num,
 {
-    let dec = map_opt(digit1, |t| T::from_str_radix(t, 10).ok());
-    let hex = map_opt(
-        delimited(
-            tag("'"),
-            many1(delimited(multispace0, hex_digit1, multispace0)),
-            pair(the_char('\''), one_of("Hh")),
-        ),
-        |t: Vec<&str>| T::from_str_radix(&t.join(""), 16).ok(),
-    );
-    let bin = map_opt(
-        delimited(
-            tag("'"),
-            many1(delimited(multispace0, one_of("01"), multispace0)),
-            pair(the_char('\''), one_of("Bb")),
-        ),
-        |t: Vec<char>| T::from_str_radix(&t.into_iter().collect::<String>(), 2).ok(),
-    );
-    tok(alt((dec, hex, bin))).parse(input)
+    let dec = digit1.verify_map(|t| T::from_str_radix(t, 10).ok());
+    let hex = delimited(
+        tag("'"),
+        many1(delimited(multispace0, hex_digit1, multispace0)),
+        (one_of('\''), one_of("Hh")),
+    )
+    .verify_map(|t: Vec<&str>| T::from_str_radix(&t.join(""), 16).ok());
+    let bin = delimited(
+        tag("'"),
+        many1(delimited(multispace0, one_of("01"), multispace0)),
+        (one_of('\''), one_of("Bb")),
+    )
+    .verify_map(|t: Vec<char>| T::from_str_radix(&t.into_iter().collect::<String>(), 2).ok());
+    tok(alt((dec, hex, bin))).parse_next(input)
 }
 
 #[cfg(test)]

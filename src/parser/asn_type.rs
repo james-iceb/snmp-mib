@@ -6,14 +6,14 @@
 
 use std::collections::HashMap;
 
+use num::{bigint::ToBigInt, integer::Integer, BigInt, Num};
 use winnow::{
     branch::alt,
-    combinator::{map, opt, value},
-    multi::separated_list1,
-    sequence::{delimited, pair, preceded, separated_pair, terminated},
+    combinator::opt,
+    multi::separated1,
+    sequence::{delimited, preceded, separated_pair, terminated},
     IResult, Parser as _,
 };
-use num::{bigint::ToBigInt, integer::Integer, BigInt, Num};
 
 use crate::parser::atoms::{identifier, kw, signed, sym, unsigned};
 
@@ -496,34 +496,31 @@ impl TypeTag {
 //////////////////////////////////////////////////////////////////////////////////////////
 
 pub(crate) fn asn_type(input: &str) -> IResult<&str, Type<String>> {
-    asn_type_common(&builtin_type).parse(input)
+    asn_type_common(&builtin_type).parse_next(input)
 }
 
 /// Workaround for a compiler hang which occurs if asn_type is used inside a production that is
 /// called from asn_type. This calls builtin_type_nonrec instead of builtin_type but is otherwise
 /// identical.
 fn asn_type_nonrec(input: &str) -> IResult<&str, Type<String>> {
-    asn_type_common(&builtin_type_nonrec).parse(input)
+    asn_type_common(&builtin_type_nonrec).parse_next(input)
 }
 
 fn asn_type_common<'a>(
     builtin_type: &'a dyn Fn(&str) -> IResult<&str, BuiltinType<String>>,
 ) -> impl 'a + Fn(&str) -> IResult<&str, Type<String>> {
     move |input| {
-        map(
-            (
-                opt(type_tag),
-                alt((
-                    map(builtin_type, PlainType::Builtin),
-                    map(pair(identifier, opt(named_number_list)), |t| {
-                        PlainType::Referenced(t.0.to_string(), t.1)
-                    }),
-                )),
-                opt(constraint),
-            ),
-            |(tag, ty, cstr)| Type::new(ty, cstr, tag),
+        (
+            opt(type_tag),
+            alt((
+                builtin_type.map(PlainType::Builtin),
+                (identifier, opt(named_number_list))
+                    .map(|t| PlainType::Referenced(t.0.to_string(), t.1)),
+            )),
+            opt(constraint),
         )
-        .parse(input)
+            .map(|(tag, ty, cstr)| Type::new(ty, cstr, tag))
+            .parse_next(input)
     }
 }
 
@@ -534,7 +531,7 @@ fn builtin_type(input: &str) -> IResult<&str, BuiltinType<String>> {
         builtin_type_sequence_of,
         builtin_type_choice,
     ))
-    .parse(input)
+    .parse_next(input)
 }
 
 /// Workaround for a compiler hang which occurs if asn_type is used inside a production that is
@@ -542,85 +539,71 @@ fn builtin_type(input: &str) -> IResult<&str, BuiltinType<String>> {
 /// production go here; alternates which do go in builtin_type directly.
 fn builtin_type_nonrec(input: &str) -> IResult<&str, BuiltinType<String>> {
     alt((
-        value(BuiltinType::Boolean, kw("BOOLEAN")),
-        value(BuiltinType::OctetString, pair(kw("OCTET"), kw("STRING"))),
-        value(
-            BuiltinType::ObjectIdentifier,
-            pair(kw("OBJECT"), kw("IDENTIFIER")),
-        ),
-        value(BuiltinType::Null, kw("NULL")),
+        kw("BOOLEAN").value(BuiltinType::Boolean),
+        (kw("OCTET"), kw("STRING")).value(BuiltinType::OctetString),
+        (kw("OBJECT"), kw("IDENTIFIER")).value(BuiltinType::ObjectIdentifier),
+        kw("NULL").value(BuiltinType::Null),
         builtin_type_integer,
     ))
-    .parse(input)
+    .parse_next(input)
 }
 
 fn builtin_type_integer(input: &str) -> IResult<&str, BuiltinType<String>> {
-    map(preceded(kw("INTEGER"), opt(named_number_list)), |nnl| {
-        BuiltinType::Integer(nnl)
-    })
-    .parse(input)
+    preceded(kw("INTEGER"), opt(named_number_list))
+        .map(|nnl| BuiltinType::Integer(nnl))
+        .parse_next(input)
 }
 
 fn named_number_list<T>(input: &str) -> IResult<&str, HashMap<String, T>>
 where
     T: Num,
 {
-    let named_number = pair(identifier, delimited(sym("("), signed, sym(")")));
-    map(
-        delimited(
-            sym("{"),
-            terminated(separated_list1(sym(","), named_number), opt(sym(","))),
-            sym("}"),
-        ),
-        |nnl: Vec<(&str, T)>| nnl.into_iter().map(|(k, v)| (k.to_string(), v)).collect(),
+    let named_number = (identifier, delimited(sym("("), signed, sym(")")));
+    delimited(
+        sym("{"),
+        terminated(separated1(named_number, sym(",")), opt(sym(","))),
+        sym("}"),
     )
-    .parse(input)
+    .map(|nnl: Vec<(&str, T)>| nnl.into_iter().map(|(k, v)| (k.to_string(), v)).collect())
+    .parse_next(input)
 }
 
 fn builtin_type_sequence_of(input: &str) -> IResult<&str, BuiltinType<String>> {
-    map(
-        preceded(pair(kw("SEQUENCE"), kw("OF")), asn_type_nonrec),
-        |t| BuiltinType::SequenceOf(Box::new(t)),
-    )
-    .parse(input)
+    preceded((kw("SEQUENCE"), kw("OF")), asn_type_nonrec)
+        .map(|t| BuiltinType::SequenceOf(Box::new(t)))
+        .parse_next(input)
 }
 
 fn named_type_list_nonrec(input: &str) -> IResult<&str, Vec<(String, Type<String>)>> {
-    map(
-        terminated(
-            separated_list1(sym(","), pair(identifier, asn_type_nonrec)),
-            opt(sym(",")),
-        ),
-        |t: Vec<(&str, Type<String>)>| {
-            t.iter()
-                .map(|(name, ty)| (name.to_string(), ty.clone()))
-                .collect()
-        },
+    terminated(
+        separated1((identifier, asn_type_nonrec), sym(",")),
+        opt(sym(",")),
     )
-    .parse(input)
+    .map(|t: Vec<(&str, Type<String>)>| {
+        t.iter()
+            .map(|(name, ty)| (name.to_string(), ty.clone()))
+            .collect()
+    })
+    .parse_next(input)
 }
 
 /// Extensions, exceptions, optional fields, default values, and COMPONENTS OF are not supported.
 fn builtin_type_sequence(input: &str) -> IResult<&str, BuiltinType<String>> {
-    map(
-        preceded(
-            kw("SEQUENCE"),
-            delimited(sym("{"), named_type_list_nonrec, sym("}")),
-        ),
-        BuiltinType::Sequence,
+    preceded(
+        kw("SEQUENCE"),
+        delimited(sym("{"), named_type_list_nonrec, sym("}")),
     )
-    .parse(input)
+    .map(BuiltinType::Sequence)
+    .parse_next(input)
 }
 
 fn builtin_type_choice(input: &str) -> IResult<&str, BuiltinType<String>> {
-    map(
-        preceded(
-            kw("CHOICE"),
-            delimited(sym("{"), named_type_list_nonrec, sym("}")),
-        ),
-        BuiltinType::Choice,
+    preceded(
+        kw("CHOICE"),
+        delimited(sym("{"), named_type_list_nonrec, sym("}")),
     )
-    .parse(input)
+    .map(BuiltinType::Choice)
+    .parse_next(input)
 }
 
 //////////////////////////////////////////////////////////////////////////////////////////
@@ -628,72 +611,64 @@ fn builtin_type_choice(input: &str) -> IResult<&str, BuiltinType<String>> {
 /// Significant subset of actual constraint grammar. Supports value and size only, and union of
 /// range and single value only.
 fn constraint(input: &str) -> IResult<&str, Constraint> {
-    let size = map(
-        preceded(kw("SIZE"), delimited(sym("("), value_constraint, sym(")"))),
+    let size = preceded(kw("SIZE"), delimited(sym("("), value_constraint, sym(")"))).map(
         |Constraint { value, .. }| Constraint {
             size: value,
             value: None,
         },
     );
 
-    map(
-        delimited(
-            sym("("),
-            separated_list1(sym(","), alt((size, value_constraint))),
-            sym(")"),
-        ),
-        |cs: Vec<Constraint>| {
-            cs.into_iter()
-                .fold(Constraint::empty(), |acc, v| acc.union(v))
-        },
+    delimited(
+        sym("("),
+        separated1(alt((size, value_constraint)), sym(",")),
+        sym(")"),
     )
-    .parse(input)
+    .map(|cs: Vec<Constraint>| {
+        cs.into_iter()
+            .fold(Constraint::empty(), |acc, v| acc.union(v))
+    })
+    .parse_next(input)
 }
 
 fn value_constraint(input: &str) -> IResult<&str, Constraint> {
-    let lower = alt((value(None, sym("MIN")), map(signed, Option::Some)));
-    let upper = alt((value(None, kw("MAX")), map(signed, Option::Some)));
-    let range = map(separated_pair(lower, sym(".."), upper), |t| match t {
+    let lower = alt((sym("MIN").value(None), signed.map(Option::Some)));
+    let upper = alt((kw("MAX").value(None), signed.map(Option::Some)));
+    let range = separated_pair(lower, sym(".."), upper).map(|t| match t {
         (Some(l), Some(u)) => ConstraintRange::Closed(l, u),
         (Some(l), None) => ConstraintRange::GreaterEq(l),
         (None, Some(u)) => ConstraintRange::LessEq(u),
         (None, None) => ConstraintRange::Full,
     });
-    let union_member = alt((range, map(signed, ConstraintRange::Point)));
-    map(separated_list1(sym("|"), union_member), |ums: Vec<ConstraintRange>| {
-        Constraint::values(
-            ums.iter()
-                .cloned()
-                .map(ToConstraintRange::to_constraint_range),
-        )
-    })
-    .parse(input)
+    let union_member = alt((range, signed.map(ConstraintRange::Point)));
+    separated1(union_member, sym("|"))
+        .map(|ums: Vec<ConstraintRange>| {
+            Constraint::values(
+                ums.iter()
+                    .cloned()
+                    .map(ToConstraintRange::to_constraint_range),
+            )
+        })
+        .parse_next(input)
 }
 
 //////////////////////////////////////////////////////////////////////////////////////////
 
 /// Encoding references are not supported.
 fn type_tag(input: &str) -> IResult<&str, TypeTag> {
-    let class = map(
-        opt(alt((
-            value(TypeTagClass::Universal, kw("UNIVERSAL")),
-            value(TypeTagClass::Application, kw("APPLICATION")),
-            value(TypeTagClass::Private, kw("PRIVATE")),
-        ))),
-        |t| t.unwrap_or(TypeTagClass::ContextSpecific),
-    );
-    let kind = map(
-        opt(alt((
-            value(TypeTagKind::Implicit, kw("IMPLICIT")),
-            value(TypeTagKind::Explicit, kw("EXPLICIT")),
-        ))),
-        |t| t.unwrap_or(TypeTagKind::Unspecified),
-    );
-    map(
-        pair(delimited(sym("["), pair(class, unsigned), sym("]")), kind),
-        |((c, t), k)| TypeTag(k, c, t),
-    )
-    .parse(input)
+    let class = opt(alt((
+        kw("UNIVERSAL").value(TypeTagClass::Universal),
+        kw("APPLICATION").value(TypeTagClass::Application),
+        kw("PRIVATE").value(TypeTagClass::Private),
+    )))
+    .map(|t| t.unwrap_or(TypeTagClass::ContextSpecific));
+    let kind = opt(alt((
+        kw("IMPLICIT").value(TypeTagKind::Implicit),
+        kw("EXPLICIT").value(TypeTagKind::Explicit),
+    )))
+    .map(|t| t.unwrap_or(TypeTagKind::Unspecified));
+    (delimited(sym("["), (class, unsigned), sym("]")), kind)
+        .map(|((c, t), k)| TypeTag(k, c, t))
+        .parse_next(input)
 }
 
 //////////////////////////////////////////////////////////////////////////////////////////

@@ -431,7 +431,6 @@ pub enum InetAddress {
 }
 
 impl SMIScalar {
-    #[allow(clippy::result_large_err, reason = "does this need fixing?")]
     pub(crate) fn decode_from_num_oid(
         &self,
         mut fragment_iter: impl Iterator<Item = u32>,
@@ -491,7 +490,6 @@ impl SMIScalar {
         }
     }
 
-    #[allow(clippy::result_large_err, reason = "does this need fixing?")]
     fn decode_ipv4_from_num_oid(
         fragment_iter: impl Iterator<Item = u32>,
     ) -> Result<Option<TableIndexValue>, IndexDecodeError> {
@@ -515,7 +513,6 @@ impl SMIScalar {
         Ok(Some(TIV::InetAddress(InetAddress::IP(octets.into()))))
     }
 
-    #[allow(clippy::result_large_err, reason = "does this need fixing?")]
     fn decode_bytes_from_num_oid(
         fragment_iter: impl Iterator<Item = u32>,
     ) -> Result<Option<Vec<u8>>, IndexDecodeError> {
@@ -535,7 +532,6 @@ impl SMIScalar {
         }
     }
 
-    #[allow(clippy::result_large_err, reason = "does this need fixing?")]
     fn decode_length_encoded_from_num_oid(
         mut fragment_iter: impl Iterator<Item = u32>,
     ) -> Result<Option<Vec<u32>>, IndexDecodeError> {

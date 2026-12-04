@@ -69,7 +69,6 @@ mod load_file_error {
 }
 
 /// A failure to look up some object in the MIB.
-#[allow(clippy::large_enum_variant, reason = "does this need fixing?")]
 #[derive(Error, Debug, Clone)]
 pub enum LookupError {
     /// An identifier was referenced in an OID definition which was not defined in any other loaded
@@ -89,20 +88,24 @@ pub enum LookupError {
     /// An object which refers to an SMI table cell had an index field that could not be decoded.
     #[error("Table cell index field can't be decoded")]
     IndexNotDecodable {
-        object: IdentifiedObj,
+        /// The index field whose value could not be decoded.
+        object: Box<IdentifiedObj>,
+        /// The underlying decoding failure.
         source: IndexDecodeError,
     },
 }
 
 /// A failure to decode an index value from an OID fragment.
-#[allow(clippy::large_enum_variant, reason = "does this need fixing?")]
 #[derive(Error, Debug, Clone)]
 pub enum IndexDecodeError {
     /// An SMI table is malformed due to a column mentioned in its `INDEX` (or the `INDEX` of the
     /// table referenced by `AUGMENTS`) having a non-scalar SMI interpretation. Such columns are
     /// not encodable as an OID fragment.
     #[error("Index field is non-scalar: {interpretation:?}")]
-    NonScalarType { interpretation: SMIInterpretation },
+    NonScalarType {
+        /// The interpretation of the non-scalar index field.
+        interpretation: Box<SMIInterpretation>,
+    },
 
     /// An SMI table is malformed due to a column mentioned in its `INDEX` (or the `INDEX` of the
     /// table referenced by `AUGMENTS`) having a scalar type which doesn't have a encoding as a

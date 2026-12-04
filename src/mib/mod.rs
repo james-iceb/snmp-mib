@@ -73,14 +73,12 @@ impl MIB {
     /// parent will be whichever identifier known to this MIB matches the largest prefix of the
     /// given `OidExpr`. The fragment will contain any suffix for which the MIB does not define a
     /// name.
-    #[allow(clippy::result_large_err, reason = "does this need fixing?")]
     pub fn lookup_best_oidexpr(&self, expr: impl IntoOidExpr) -> Result<OidExpr, LookupError> {
         let num_oid = self.lookup_numeric_oid(expr)?;
         self.lookup_best_oidexpr_internal(&num_oid)
             .map(|(_, oidexpr)| oidexpr)
     }
 
-    #[allow(clippy::result_large_err, reason = "does this need fixing?")]
     fn lookup_best_oidexpr_internal(
         &self,
         num_oid: &NumericOid,
@@ -105,7 +103,6 @@ impl MIB {
     ///
     /// While any named identifiers in the OID expression must be known to this MIB, the exact
     /// object referred to by some or all of a numeric suffix need not be.
-    #[allow(clippy::result_large_err, reason = "does this need fixing?")]
     pub fn lookup_numeric_oid(&self, expr: impl IntoOidExpr) -> Result<NumericOid, LookupError> {
         let expr = expr.into_oid_expr();
         let oid = self
@@ -122,8 +119,9 @@ impl MIB {
 
     /// Look up a descriptor for an object identified by (anything convertible to) an [`OidExpr`].
     ///
+    /// Warning: This clones the internal descriptor and its components, which may be expensive for large structures.
+    ///
     /// See [`ObjectDescriptor`] for details.
-    #[allow(clippy::result_large_err, reason = "does this need fixing?")]
     pub fn describe_object(&self, expr: impl IntoOidExpr) -> Result<ObjectDescriptor, LookupError> {
         use SMIInterpretation as SI;
 
@@ -167,7 +165,6 @@ impl MIB {
         })
     }
 
-    #[allow(clippy::result_large_err, reason = "does this need fixing?")]
     fn decode_table_cell_indices(
         &self,
         mut fragment: impl Iterator<Item = u32>,
@@ -191,16 +188,16 @@ impl MIB {
                         Err(e) => {
                             return Err(LookupError::IndexNotDecodable {
                                 source: e,
-                                object: index.clone(),
+                                object: Box::new(index.clone()),
                             })
                         }
                     }
                 }
                 Some(non_scalar_type) => {
                     return Err(LookupError::IndexNotDecodable {
-                        object: index.clone(),
+                        object: Box::new(index.clone()),
                         source: IndexDecodeError::NonScalarType {
-                            interpretation: non_scalar_type.clone(),
+                            interpretation: Box::new(non_scalar_type.clone()),
                         },
                     })
                 }
@@ -240,6 +237,73 @@ impl From<Loader> for MIB {
         Self {
             oid_descriptor_tree,
             identifier_table,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::error::Error;
+
+    fn table_with_index(interpretation: SMIInterpretation) -> SMITable {
+        let index =
+            IdentifiedObj::new(NumericOid::new([1, 1, 1]), Identifier::new("TEST", "index"));
+        SMITable {
+            table_object: IdentifiedObj::new(
+                NumericOid::new([1]),
+                Identifier::new("TEST", "table"),
+            ),
+            entry_object: IdentifiedObj::new(
+                NumericOid::new([1, 1]),
+                Identifier::new("TEST", "entry"),
+            ),
+            entry_type_name: Identifier::new("TEST", "Entry"),
+            field_interpretation: std::iter::once((index.clone(), interpretation)).collect(),
+            index_fields: vec![(index, TableIndexEncoding::Normal)],
+        }
+    }
+
+    #[test]
+    fn index_decode_error_preserves_source() {
+        let mib = MIB::from(Loader::new());
+        let table = table_with_index(SMIInterpretation::Scalar(SMIScalar::Enumeration(
+            Default::default(),
+        )));
+        let err = mib
+            .decode_table_cell_indices(std::iter::once(7), &table)
+            .unwrap_err();
+        match &err {
+            LookupError::IndexNotDecodable { object, .. } => {
+                assert_eq!(object.as_ref(), &table.index_fields[0].0);
+            }
+            other => panic!("unexpected error: {:?}", other),
+        }
+        assert!(matches!(
+            err.source()
+                .and_then(|source| source.downcast_ref::<IndexDecodeError>()),
+            Some(IndexDecodeError::UnknownEnumVariant { val: 7 })
+        ));
+    }
+
+    #[test]
+    fn non_scalar_index_error_preserves_interpretation() {
+        let mib = MIB::from(Loader::new());
+        let interpretation = SMIInterpretation::Namespace(Default::default());
+        let table = table_with_index(interpretation.clone());
+        let err = mib
+            .decode_table_cell_indices(std::iter::once(7), &table)
+            .unwrap_err();
+        match err
+            .source()
+            .and_then(|source| source.downcast_ref::<IndexDecodeError>())
+        {
+            Some(IndexDecodeError::NonScalarType {
+                interpretation: actual,
+            }) => {
+                assert_eq!(actual.as_ref(), &interpretation);
+            }
+            other => panic!("unexpected source: {:?}", other),
         }
     }
 }

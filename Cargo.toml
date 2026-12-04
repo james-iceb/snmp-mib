@@ -13,7 +13,6 @@ exclude = [
 ]
 
 [dependencies]
-lazy_static = "1.5"
 nom = "8.0"
 num = "0.4"
 sequence_trie = "0.3"

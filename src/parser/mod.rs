@@ -18,9 +18,7 @@ use crate::types::{Identifier, OidExpr};
 
 use smallvec::SmallVec;
 use winnow::{
-    branch::alt,
-    multi::many0,
-    sequence::{delimited, preceded},
+    combinator::{alt, delimited, preceded, repeat},
     IResult, Parser as _,
 };
 
@@ -92,29 +90,32 @@ pub(crate) struct ParsedModule(pub(crate) String, pub(crate) Vec<ModuleDecl>);
 ///
 /// This is the main entry point for the parser module.
 pub(crate) fn parse_module(data: &str) -> IResult<&str, ParsedModule> {
-    let module_decls = many0(alt((
-        decls::agent_capabilities,
-        decls::exports,
-        decls::imports,
-        decls::macro_def,
-        decls::module_compliance,
-        decls::module_identity,
-        decls::notification_group,
-        decls::notification_type,
-        decls::object_group,
-        decls::object_identity,
-        decls::object_type,
-        decls::plain_oid_def,
-        decls::textual_convention,
-        // Must come after textual_convention.
-        decls::plain_type_def,
-        decls::trap_type,
-    )));
+    let module_decls = repeat(
+        0..,
+        alt((
+            decls::agent_capabilities,
+            decls::exports,
+            decls::imports,
+            decls::macro_def,
+            decls::module_compliance,
+            decls::module_identity,
+            decls::notification_group,
+            decls::notification_type,
+            decls::object_group,
+            decls::object_identity,
+            decls::object_type,
+            decls::plain_oid_def,
+            decls::textual_convention,
+            // Must come after textual_convention.
+            decls::plain_type_def,
+            decls::trap_type,
+        )),
+    );
 
     let module_begin = (kw("DEFINITIONS"), sym("::="), kw("BEGIN"));
     let module_end = kw("END");
     let mut module = (
-        preceded(many0(ws_or_comment).map(|v: Vec<_>| v), identifier),
+        preceded(repeat(0.., ws_or_comment).map(|v: Vec<_>| v), identifier),
         delimited(module_begin, module_decls, module_end),
     );
 

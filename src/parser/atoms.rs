@@ -1,13 +1,8 @@
 use num::Num;
 use winnow::{
-    branch::alt,
-    bytes::{one_of, tag, take_till1},
-    character::{
-        alpha1, alphanumeric1, digit1, hex_digit1, multispace0, multispace1, not_line_ending,
-    },
-    combinator::{eof, opt, peek},
-    multi::{many0, many1},
-    sequence::{delimited, terminated},
+    ascii::{alpha1, alphanumeric1, digit1, hex_digit1, multispace0, multispace1, not_line_ending},
+    combinator::{alt, delimited, eof, opt, peek, repeat, terminated},
+    token::{one_of, tag, take_till1},
     IResult, Parser,
 };
 
@@ -34,7 +29,7 @@ where
 {
     let punc = peek(one_of(".,;:()[]{}<>=|")).value(());
     let end = eof.value(());
-    let del = alt((many1(ws_or_comment).map(|_: ()| ()), punc, end));
+    let del = alt((repeat(1.., ws_or_comment).map(|_: ()| ()), punc, end));
     terminated(inner, del)
 }
 
@@ -54,14 +49,14 @@ pub(crate) fn ptok<'a, F, O>(inner: F) -> impl Parser<&'a str, O, winnow::error:
 where
     F: Parser<&'a str, O, winnow::error::Error<&'a str>>,
 {
-    terminated(inner, many0(ws_or_comment).map(|_: ()| ()))
+    terminated(inner, repeat(0.., ws_or_comment).map(|_: ()| ()))
 }
 
 /// Parse a MIB identifier.
 pub(crate) fn identifier(input: &str) -> IResult<&str, &str> {
     tok((
         alpha1,
-        many0(alt((alphanumeric1, tag("-")))).map(|_: ()| ()),
+        repeat(0.., alt((alphanumeric1, tag("-")))).map(|_: ()| ()),
     )
         .recognize())
     .parse_next(input)
@@ -99,13 +94,13 @@ where
     let dec = digit1.verify_map(|t| T::from_str_radix(t, 10).ok());
     let hex = delimited(
         tag("'"),
-        many1(delimited(multispace0, hex_digit1, multispace0)),
+        repeat(1.., delimited(multispace0, hex_digit1, multispace0)),
         (one_of('\''), one_of("Hh")),
     )
     .verify_map(|t: Vec<&str>| T::from_str_radix(&t.join(""), 16).ok());
     let bin = delimited(
         tag("'"),
-        many1(delimited(multispace0, one_of("01"), multispace0)),
+        repeat(1.., delimited(multispace0, one_of("01"), multispace0)),
         (one_of('\''), one_of("Bb")),
     )
     .verify_map(|t: Vec<char>| T::from_str_radix(&t.into_iter().collect::<String>(), 2).ok());

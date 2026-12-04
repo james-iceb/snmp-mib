@@ -8,10 +8,7 @@ use std::collections::HashMap;
 
 use num::{bigint::ToBigInt, integer::Integer, BigInt, Num};
 use winnow::{
-    branch::alt,
-    combinator::opt,
-    multi::separated1,
-    sequence::{delimited, preceded, separated_pair, terminated},
+    combinator::{alt, delimited, opt, preceded, separated1, separated_pair, terminated},
     IResult, Parser as _,
 };
 

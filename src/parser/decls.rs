@@ -240,13 +240,12 @@ pub(crate) fn object_type(input: &mut &str) -> WResult<ModuleDecl> {
         macro_reference,
         opt(alt((index, augments))),
         opt(macro_defval),
-        sym("::="),
-        oid_expr,
+        (sym("::="), oid_expr),
     )
         .map(|t| {
             ModuleDecl::ObjectType(
                 t.0.to_string(),
-                t.11,
+                t.10 .1,
                 t.2,
                 ObjectTypeDetails {
                     unit_of_measure: t.3.map(|s| s.to_string()),

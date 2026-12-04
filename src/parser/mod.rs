@@ -92,22 +92,26 @@ pub(crate) fn parse_module(data: &mut &str) -> WResult<ParsedModule> {
     let module_decls = repeat(
         0..,
         alt((
-            decls::agent_capabilities,
-            decls::exports,
-            decls::imports,
-            decls::macro_def,
-            decls::module_compliance,
-            decls::module_identity,
-            decls::notification_group,
-            decls::notification_type,
-            decls::object_group,
-            decls::object_identity,
-            decls::object_type,
-            decls::plain_oid_def,
-            decls::textual_convention,
-            // Must come after textual_convention.
-            decls::plain_type_def,
-            decls::trap_type,
+            alt((
+                decls::agent_capabilities,
+                decls::exports,
+                decls::imports,
+                decls::macro_def,
+                decls::module_compliance,
+                decls::module_identity,
+                decls::notification_group,
+                decls::notification_type,
+            )),
+            alt((
+                decls::object_group,
+                decls::object_identity,
+                decls::object_type,
+                decls::plain_oid_def,
+                decls::textual_convention,
+                // Must come after textual_convention.
+                decls::plain_type_def,
+                decls::trap_type,
+            )),
         )),
     );
 

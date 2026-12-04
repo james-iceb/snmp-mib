@@ -16,7 +16,7 @@ use std::collections::HashMap;
 use crate::parser::atoms::{identifier, kw, sym, ws_or_comment};
 use crate::types::{Identifier, OidExpr};
 
-use nom::{
+use winnow::{
     branch::alt,
     multi::many0,
     sequence::{delimited, preceded},
@@ -114,7 +114,7 @@ pub(crate) fn parse_module(data: &str) -> IResult<&str, ParsedModule> {
     let module_begin = (kw("DEFINITIONS"), sym("::="), kw("BEGIN"));
     let module_end = kw("END");
     let mut module = (
-        preceded(many0(ws_or_comment), identifier),
+        preceded(many0(ws_or_comment).map(|v: Vec<_>| v), identifier),
         delimited(module_begin, module_decls, module_end),
     );
 

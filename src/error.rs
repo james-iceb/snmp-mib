@@ -43,31 +43,31 @@ pub enum LoadFileError {
     /// not (yet) support.
     #[error("Parse error while loading MIB file")]
     ParseError {
-        source: nom::Err<nom::error::Error<String>>,
+        #[from]
+        source: winnow::error::Error<String>,
     },
 }
 
 mod load_file_error {
-    use nom::error::Error as NError;
-    use nom::Err as NErr;
-
     use super::LoadFileError;
 
-    impl<'a> From<NErr<NError<&'a str>>> for LoadFileError {
-        fn from(e: NErr<NError<&'a str>>) -> Self {
-            Self::ParseError {
-                source: match e {
-                    NErr::Incomplete(needed) => NErr::Incomplete(needed),
-                    NErr::Error(NError { input, code }) => NErr::Error(NError {
+    use winnow::error::{ErrMode, Error, ErrorKind};
+
+    impl<'a> From<ErrMode<Error<&'a str>>> for LoadFileError {
+        fn from(e: ErrMode<Error<&'a str>>) -> Self {
+            let err = match e {
+                ErrMode::Backtrack(Error { input, kind }) | ErrMode::Cut(Error { input, kind }) => {
+                    Error {
                         input: input.to_string(),
-                        code,
-                    }),
-                    NErr::Failure(NError { input, code }) => NErr::Failure(NError {
-                        input: input.to_string(),
-                        code,
-                    }),
+                        kind,
+                    }
+                }
+                ErrMode::Incomplete(_) => Error {
+                    input: String::new(),
+                    kind: ErrorKind::Complete,
                 },
-            }
+            };
+            Self::ParseError { source: err }
         }
     }
 }

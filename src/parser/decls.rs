@@ -4,7 +4,7 @@ use crate::parser::asn_type::asn_type;
 use crate::parser::atoms::{identifier, kw, quoted_string, sym, tok, unsigned};
 use crate::parser::{ModuleDecl, ObjectTypeDetails, RawOidExpr, TableIndexing};
 
-use nom::{
+use winnow::{
     branch::alt,
     bytes::complete::{is_not, tag},
     character::complete::not_line_ending,
@@ -21,8 +21,8 @@ use nom::{
 fn oid_expr(input: &str) -> IResult<&str, RawOidExpr> {
     let oid_elem = || {
         alt((
-            unsigned,
-            delimited(pair(identifier, sym("(")), unsigned, sym(")")),
+            unsigned::<u32>,
+            delimited(pair(identifier, sym("(")), unsigned::<u32>, sym(")")),
         ))
     };
 
@@ -30,10 +30,10 @@ fn oid_expr(input: &str) -> IResult<&str, RawOidExpr> {
         delimited(
             sym("{"),
             alt((
-                map(pair(identifier, many0(oid_elem())), |(name, frag)| {
+                map(pair(identifier, many0(oid_elem())), |(name, frag): (&str, Vec<u32>)| {
                     (Some(name), frag)
                 }),
-                map(many1(oid_elem()), |frag| (None, frag)),
+                map(many1(oid_elem()), |frag: Vec<u32>| (None, frag)),
             )),
             sym("}"),
         ),
@@ -104,7 +104,7 @@ fn access_specifier(input: &str) -> IResult<&str, &str> {
 pub(crate) fn imports(input: &str) -> IResult<&str, ModuleDecl> {
     let import = map(
         separated_pair(
-            separated_list1(sym(","), identifier),
+            separated_list1(sym(","), identifier).map(|v: Vec<&str>| v),
             kw("FROM"),
             identifier,
         ),
@@ -118,7 +118,7 @@ pub(crate) fn imports(input: &str) -> IResult<&str, ModuleDecl> {
 
     map(
         delimited(kw("IMPORTS"), many1(import), opt(sym(";"))),
-        |many| {
+        |many: Vec<Vec<(&str, &str)>>| {
             let imported_names = many
                 .into_iter()
                 .flatten()
@@ -138,7 +138,7 @@ pub(crate) fn exports(input: &str) -> IResult<&str, ModuleDecl> {
         ModuleDecl::Irrelevant,
         delimited(
             kw("EXPORTS"),
-            separated_list1(sym(","), identifier),
+            separated_list1(sym(","), identifier).map(|v: Vec<&str>| v),
             sym(";"),
         ),
     )
@@ -161,7 +161,7 @@ pub(crate) fn module_identity(input: &str) -> IResult<&str, ModuleDecl> {
             sym("::="),
             oid_expr,
         ),
-        |t| ModuleDecl::ModuleIdentity(t.0.to_string(), t.8),
+        |t: ( &str, _, &str, &str, &str, _, Vec<(&str, &str, &str)>, _, _)| ModuleDecl::ModuleIdentity(t.0.to_string(), t.8),
     )
     .parse(input)
 }
@@ -235,7 +235,7 @@ pub(crate) fn object_type(input: &str) -> IResult<&str, ModuleDecl> {
                 sym("}"),
             ),
         ),
-        |cols| {
+        |cols: Vec<(Option<&str>, &str)>| {
             TableIndexing::Index(
                 cols.into_iter()
                     .map(|(implied, ident)| (ident.to_string(), implied.is_some()))
@@ -316,7 +316,7 @@ pub(crate) fn module_compliance(input: &str) -> IResult<&str, ModuleDecl> {
     let mandatory_groups = preceded(
         kw("MANDATORY-GROUPS"),
         delimited(sym("{"), separated_list1(sym(","), identifier), sym("}")),
-    );
+    ).map(|v: Vec<&str>| v);
     let compliance_group = preceded(kw("GROUP"), terminated(identifier, macro_description));
     let compliance_object = preceded(
         kw("OBJECT"),
@@ -330,7 +330,7 @@ pub(crate) fn module_compliance(input: &str) -> IResult<&str, ModuleDecl> {
             ),
         ),
     );
-    let compliances = many1(alt((compliance_group, compliance_object)));
+    let compliances = many1(alt((compliance_group, compliance_object))).map(|v: Vec<&str>| v);
     let modules = many0((
         preceded(
             kw("MODULE"),
@@ -341,7 +341,7 @@ pub(crate) fn module_compliance(input: &str) -> IResult<&str, ModuleDecl> {
         ),
         opt(mandatory_groups),
         opt(compliances),
-    ));
+    )).map(|v: Vec<_>| v);
 
     map(
         (
@@ -364,7 +364,7 @@ pub(crate) fn object_group(input: &str) -> IResult<&str, ModuleDecl> {
     let objects = preceded(
         kw("OBJECTS"),
         delimited(sym("{"), separated_list1(sym(","), identifier), sym("}")),
-    );
+    ).map(|v: Vec<&str>| v);
     map(
         (
             identifier,
@@ -392,7 +392,7 @@ pub(crate) fn notification_group(input: &str) -> IResult<&str, ModuleDecl> {
     let notifications = preceded(
         kw("NOTIFICATIONS"),
         delimited(sym("{"), separated_list1(sym(","), identifier), sym("}")),
-    );
+    ).map(|v: Vec<&str>| v);
     map(
         (
             identifier,
@@ -426,7 +426,7 @@ pub(crate) fn macro_def(input: &str) -> IResult<&str, ModuleDecl> {
             kw("MACRO"),
             sym("::="),
             kw("BEGIN"),
-            many_till(tok(not_line_ending), kw("END")),
+            many_till(tok(not_line_ending), kw("END")).map(|t: ((), &str)| t),
         ),
         |t| ModuleDecl::MacroDef(t.0.to_string()),
     )
@@ -435,7 +435,7 @@ pub(crate) fn macro_def(input: &str) -> IResult<&str, ModuleDecl> {
 
 /// Parse an `AGENT-CAPABILITIES` macro.
 pub(crate) fn agent_capabilities(input: &str) -> IResult<&str, ModuleDecl> {
-    let identifier_list = || separated_list1(sym(","), identifier);
+    let identifier_list = || separated_list1(sym(","), identifier).map(|v: Vec<&str>| v);
     let variation = (
         preceded(kw("VARIATION"), identifier),
         opt(preceded(kw("SYNTAX"), asn_type)),
@@ -454,7 +454,7 @@ pub(crate) fn agent_capabilities(input: &str) -> IResult<&str, ModuleDecl> {
             kw("INCLUDES"),
             delimited(sym("{"), identifier_list(), sym("}")),
         ),
-        many0(variation),
+        many0(variation).map(|v: Vec<_>| v),
     );
     map(
         (
@@ -464,7 +464,7 @@ pub(crate) fn agent_capabilities(input: &str) -> IResult<&str, ModuleDecl> {
             macro_status,
             macro_description,
             macro_reference,
-            many0(module),
+            many0(module).map(|v: Vec<_>| v),
             sym("::="),
             oid_expr,
         ),
@@ -475,7 +475,7 @@ pub(crate) fn agent_capabilities(input: &str) -> IResult<&str, ModuleDecl> {
 
 /// Parse a `TRAP-TYPE` macro.
 pub(crate) fn trap_type(input: &str) -> IResult<&str, ModuleDecl> {
-    let identifier_list = || separated_list1(sym(","), identifier);
+    let identifier_list = || separated_list1(sym(","), identifier).map(|v: Vec<&str>| v);
     map(
         (
             identifier,

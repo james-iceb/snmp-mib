@@ -6,7 +6,7 @@
 
 use std::collections::HashMap;
 
-use nom::{
+use winnow::{
     branch::alt,
     combinator::{map, opt, value},
     multi::separated_list1,
@@ -572,7 +572,7 @@ where
             terminated(separated_list1(sym(","), named_number), opt(sym(","))),
             sym("}"),
         ),
-        |nnl| nnl.into_iter().map(|(k, v)| (k.to_string(), v)).collect(),
+        |nnl: Vec<(&str, T)>| nnl.into_iter().map(|(k, v)| (k.to_string(), v)).collect(),
     )
     .parse(input)
 }
@@ -591,7 +591,7 @@ fn named_type_list_nonrec(input: &str) -> IResult<&str, Vec<(String, Type<String
             separated_list1(sym(","), pair(identifier, asn_type_nonrec)),
             opt(sym(",")),
         ),
-        |t| {
+        |t: Vec<(&str, Type<String>)>| {
             t.iter()
                 .map(|(name, ty)| (name.to_string(), ty.clone()))
                 .collect()
@@ -642,7 +642,7 @@ fn constraint(input: &str) -> IResult<&str, Constraint> {
             separated_list1(sym(","), alt((size, value_constraint))),
             sym(")"),
         ),
-        |cs| {
+        |cs: Vec<Constraint>| {
             cs.into_iter()
                 .fold(Constraint::empty(), |acc, v| acc.union(v))
         },
@@ -660,7 +660,7 @@ fn value_constraint(input: &str) -> IResult<&str, Constraint> {
         (None, None) => ConstraintRange::Full,
     });
     let union_member = alt((range, map(signed, ConstraintRange::Point)));
-    map(separated_list1(sym("|"), union_member), |ums| {
+    map(separated_list1(sym("|"), union_member), |ums: Vec<ConstraintRange>| {
         Constraint::values(
             ums.iter()
                 .cloned()

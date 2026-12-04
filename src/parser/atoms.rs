@@ -1,4 +1,4 @@
-use nom::{
+use winnow::{
     branch::alt,
     bytes::complete::{is_not, tag},
     character::complete::{
@@ -31,13 +31,13 @@ pub(crate) fn ws_or_comment(input: &str) -> IResult<&str, ()> {
 /// `"FOObar"`, for example, when `FOO` is a keyword and `bar` is an identifier.
 pub(crate) fn tok<'a, F, O>(
     inner: F,
-) -> impl Parser<&'a str, Output = O, Error = nom::error::Error<&'a str>>
+) -> impl Parser<&'a str, O, winnow::error::Error<&'a str>>
 where
-    F: Parser<&'a str, Output = O, Error = nom::error::Error<&'a str>>,
+    F: Parser<&'a str, O, winnow::error::Error<&'a str>>,
 {
     let punc = value((), peek(one_of(".,;:()[]{}<>=|")));
     let end = value((), eof);
-    let del = alt((value((), many1(ws_or_comment)), punc, end));
+    let del = alt((many1(ws_or_comment).map(|_: ()| ()), punc, end));
     terminated(inner, del)
 }
 
@@ -55,18 +55,18 @@ pub(crate) fn kw(word: &'static str) -> impl Fn(&str) -> IResult<&str, &str> {
 /// whitespace or comments after the token.
 pub(crate) fn ptok<'a, F, O>(
     inner: F,
-) -> impl Parser<&'a str, Output = O, Error = nom::error::Error<&'a str>>
+) -> impl Parser<&'a str, O, winnow::error::Error<&'a str>>
 where
-    F: Parser<&'a str, Output = O, Error = nom::error::Error<&'a str>>,
+    F: Parser<&'a str, O, winnow::error::Error<&'a str>>,
 {
-    terminated(inner, many0(ws_or_comment))
+    terminated(inner, many0(ws_or_comment).map(|_: ()| ()))
 }
 
 /// Parse a MIB identifier.
 pub(crate) fn identifier(input: &str) -> IResult<&str, &str> {
     tok(recognize(pair(
         alpha1,
-        many0(alt((alphanumeric1, tag("-")))),
+        many0(alt((alphanumeric1, tag("-")))).map(|_: ()| ()),
     )))
     .parse(input)
 }
@@ -107,7 +107,7 @@ where
             many1(delimited(multispace0, hex_digit1, multispace0)),
             pair(the_char('\''), one_of("Hh")),
         ),
-        |t| T::from_str_radix(&t.join(""), 16).ok(),
+        |t: Vec<&str>| T::from_str_radix(&t.join(""), 16).ok(),
     );
     let bin = map_opt(
         delimited(
@@ -115,7 +115,7 @@ where
             many1(delimited(multispace0, one_of("01"), multispace0)),
             pair(the_char('\''), one_of("Bb")),
         ),
-        |t| T::from_str_radix(&t.into_iter().collect::<String>(), 2).ok(),
+        |t: Vec<char>| T::from_str_radix(&t.into_iter().collect::<String>(), 2).ok(),
     );
     tok(alt((dec, hex, bin))).parse(input)
 }

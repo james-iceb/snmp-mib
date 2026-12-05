@@ -1,5 +1,6 @@
 //! The SNMP Management Information Base itself.
 
+mod borrowed;
 mod interpretation;
 mod linker;
 mod smi_well_known;
@@ -8,6 +9,7 @@ pub use crate::mib::interpretation::{
     InetAddress, InetAddressEncoding, SMIInterpretation, SMIScalar, SMITable, SMITableCell,
     TableIndexEncoding, TableIndexValue,
 };
+pub use borrowed::{BorrowedInterpretation, BorrowedObjectDescriptor, BorrowedTableCell};
 
 use std::collections::BTreeMap;
 use std::fmt::Debug;

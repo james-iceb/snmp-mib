@@ -17,6 +17,10 @@ This is *not* intended to be an implementation of the SNMP protocol, but rather
 to be used along side existing Rust SNMP protocol implementations in order to
 navigate and interpret the objects the SNMP client is interacting with.
 
+`MIB::describe_object_borrowed` borrows descriptor metadata from the MIB,
+avoiding the large metadata clones made by `describe_object`. Applications
+may choose their own caching strategy for repeated lookups.
+
 ## License
 
 Licensed under either of
